@@ -1,0 +1,16 @@
+# Materiale Yamaha o di terzi: solo locale, mai nel repository
+Firmware/
+Manuals/
+RS7000FGrp/
+Online_Yamaha RS7000/
+ROM/
+Datasheet/
+CPU/*.pdf
+vrom/samples/
+# Sorgenti MAME scaricati (repository git a parte)
+MAME/
+# Varie
+.DS_Store
+__pycache__/
+*.pyc
+.claude/settings.local.json

@@ -1,0 +1,216 @@
+# indirizzo	nome	fonte  (generato da exports/ e da yamaha-rs7000 data/symbols.tsv CONFIRMED; i nostri hanno la precedenza)
+8c0126b8	chm_createCore	yamaha-rs7000 (CC BY 4.0)
+8c014c4e	chm_deleteCore	yamaha-rs7000 (CC BY 4.0)
+8c016488	cns_printf	yamaha-rs7000 (CC BY 4.0)
+8c028624	dsp_EditGuide	yamaha-rs7000 (CC BY 4.0)
+8c028e60	lcd_GetEdidCatego	yamaha-rs7000 (CC BY 4.0)
+8c03da02	led_InitGridExistNote	yamaha-rs7000 (CC BY 4.0)
+8c03da88	led_SetGridExistNote	yamaha-rs7000 (CC BY 4.0)
+8c03dabe	led_OnGridExistNote	yamaha-rs7000 (CC BY 4.0)
+8c03dd58	led_SearchGridExistNote	yamaha-rs7000 (CC BY 4.0)
+8c044038	d_grid_length	yamaha-rs7000 (CC BY 4.0)
+8c04fca8	i_grid_length	yamaha-rs7000 (CC BY 4.0)
+8c05c266	mon_GridAdjustOctave	yamaha-rs7000 (CC BY 4.0)
+8c069826	change_grid_area_top_clock	yamaha-rs7000 (CC BY 4.0)
+8c06bbbe	copy_event_chain	yamaha-rs7000 (CC BY 4.0)
+8c06c1a6	copy_event_chain_seq	yamaha-rs7000 (CC BY 4.0)
+8c06c304	erase_event_chain	yamaha-rs7000 (CC BY 4.0)
+8c06c688	erase_event_chain_seq	yamaha-rs7000 (CC BY 4.0)
+8c06c8b0	create_meas_chain	yamaha-rs7000 (CC BY 4.0)
+8c06cb3c	create_meas_chain_seq	yamaha-rs7000 (CC BY 4.0)
+8c06cec4	delete_meas_chain	yamaha-rs7000 (CC BY 4.0)
+8c06d3e0	delete_meas_chain_seq	yamaha-rs7000 (CC BY 4.0)
+8c071d30	edit_PatternChainTrOpen	yamaha-rs7000 (CC BY 4.0)
+8c072bea	sed_GridChangeTrack	yamaha-rs7000 (CC BY 4.0)
+8c07327c	sed_GridSetBitmap	yamaha-rs7000 (CC BY 4.0)
+8c079eaa	sed_StepChngEventBak	yamaha-rs7000 (CC BY 4.0)
+8c07b958	sed_GetGridExistNote	yamaha-rs7000 (CC BY 4.0)
+8c07bade	sed_SearchGridExistNote	yamaha-rs7000 (CC BY 4.0)
+8c07bb8c	sed_WriteGridExistNote	yamaha-rs7000 (CC BY 4.0)
+8c07bcf8	sed_SongChangeGridNumLimit	yamaha-rs7000 (CC BY 4.0)
+8c07bd54	sed_PhraseChangeGridNumLimit	yamaha-rs7000 (CC BY 4.0)
+8c07bde8	sed_CheckGridArea	yamaha-rs7000 (CC BY 4.0)
+8c07be8a	sed_SetGridArea	yamaha-rs7000 (CC BY 4.0)
+8c07dcf2	slb_GetCurrSeqName	yamaha-rs7000 (CC BY 4.0)
+8c07e5e0	lib_load_sPat_hd_2	yamaha-rs7000 (CC BY 4.0)
+8c07eb48	slb_LoadFile	yamaha-rs7000 (CC BY 4.0)
+8c07ec66	sjb_GetUsedCmnSample	yamaha-rs7000 (CC BY 4.0)
+8c07edd4	scan_common_sample_file	yamaha-rs7000 (CC BY 4.0)
+8c08892c	copy_pattern_all_section	yamaha-rs7000 (CC BY 4.0)
+8c08bf58	lib_delete_vce	yamaha-rs7000 (CC BY 4.0)
+8c08c034	slb_GetFcbMemAdrs	yamaha-rs7000 (CC BY 4.0)
+8c08c7d8	lib_get_event_bwd_seq	yamaha-rs7000 (CC BY 4.0)
+8c08c9ae	lib_get_event_bwd_bak	yamaha-rs7000 (CC BY 4.0)
+8c08ce9e	slb_SetSppEditPlay	yamaha-rs7000 (CC BY 4.0)
+8c08d92a	slb_FcbTop	yamaha-rs7000 (CC BY 4.0)
+8c08d996	slb_FcbNextTor	yamaha-rs7000 (CC BY 4.0)
+8c08e5b8	sjb_Slice	yamaha-rs7000 (CC BY 4.0)
+8c08e73a	slice_patt	yamaha-rs7000 (CC BY 4.0)
+8c08ebc2	slice_exe	yamaha-rs7000 (CC BY 4.0)
+8c090ae0	sjb_GetRemixAreaNote	yamaha-rs7000 (CC BY 4.0)
+8c090d8a	sjb_GetLpRmxLimit	yamaha-rs7000 (CC BY 4.0)
+8c0a27cc	sjb_ExchangeCmnSamplePgm	yamaha-rs7000 (CC BY 4.0)
+8c0a2a6c	exchange_CmnSamplePgmTblChk	yamaha-rs7000 (CC BY 4.0)
+8c0a2b58	err_CnvtSjb	yamaha-rs7000 (CC BY 4.0)
+8c0b0c80	sqf_PreRm1xFileLoad	exports
+8c0b0eec	sqf_GetRm1xSongTrBlockSize	exports
+8c0b0f24	sqf_LoadSongRm1xData	exports
+8c0b12a8	sqf_GetRm1xPhraseTrBlockSize	exports
+8c0b12d6	sqf_LoadSongRm1xData	exports
+8c0b2338	seq_PutBlockSeqFile	exports
+8c0b26e6	sqf_GetSongTrBlockSize	exports
+8c0b2764	sqf_LoadSongSeqData	exports
+8c0b2ae4	sqf_GetPhraseBlockSize	exports
+8c0b2b12	sqf_LoadPatternSeqData	exports
+8c0b2e00	sqf_LoadChainSeqData	exports
+8c0b30bc	seq_GetBlockSeqFile	exports
+8c0b3472	sqf_SaveSongSeqData	exports
+8c0b3854	sqf_SavePatternSeqData	exports
+8c0b3b4e	sqf_SaveChainSeqData	exports
+8c0b3ca6	sqf_PreRm1xFileLoad	exports
+8c0bea5c	tstSIMM	yamaha-rs7000 (CC BY 4.0)
+8c0d399c	seq_ArpGetNote	exports
+8c0d3c70	seq_ChngArpPat	yamaha-rs7000 (CC BY 4.0)
+8c0d3d98	seq_GetArpParam	exports
+8c0d4100	seq_GetLimitPhClkInJob	exports
+8c0d416c	seq_GetLimitPhClkInJob	exports
+8c0d4688	seq_GetPatHeadAdrs	exports
+8c0d47dc	seq_CheckSectionExistSub	exports
+8c0d4ec4	seq_ConfMidPutSlvEvent	exports
+8c0d4fb6	seq_ConfVcePartMute	exports
+8c0d50e4	seq_LoadPhHead	exports
+8c0d520c	seq_CalPlayBeat	exports
+8c0d5394	seq_PutPatchParam	exports
+8c0d54bc	seq_GetPatchParam	exports
+8c0d5534	seq_PutSectionParam	exports
+8c0d5570	seq_GetSectionParam	exports
+8c0d55b4	seq_PutPhParam	exports
+8c0d56a4	seq_GetPhParam	exports
+8c0d57c8	seq_SetCcEvtPlayFilter	exports
+8c0d5838	seq_DecTimSig	exports
+8c0d58f2	seq_IncTimSig	exports
+8c0d596a	seq_ChangeTs	exports
+8c0d5a22	seq_ChangeClickBeat	yamaha-rs7000 (CC BY 4.0)
+8c0d5a6a	seq_ChangeClickMode	exports
+8c0d5c78	seq_SetTempo	exports
+8c0d5e64	seq_GetTrackState	exports
+8c0d5f2c	seq_ChangeCurrTrack	exports
+8c0d608c	seq_GetCurrTrack	exports
+8c0d61da	seq_ChngOutChannel	exports
+8c0d62de	seq_GetOutChannel	exports
+8c0d662c	seq_int	exports
+8c0d6a20	sed_StepRecCtrlPad	yamaha-rs7000 (CC BY 4.0)
+8c0d6dc0	seq_EnterMainMode	exports
+8c0d6e2e	seq_ExitMainMode	exports
+8c0d6e86	seq_EnterEditPlayMode	exports
+8c0d6f0a	seq_ExitEditPlayMode	exports
+8c0d6f76	seq_EnterJobMode	exports
+8c0d7024	seq_ExitJobMode	exports
+8c0d707c	seq_EnterStepRec	exports
+8c0d70d6	seq_EnterGrifRec	exports
+8c0d710c	seq_ExitGridRec	exports
+8c0d714a	seq_ExitStepRec	exports
+8c0d71f4	seq_EnterEditPlay	exports
+8c0d724e	seq_ExitEditPlay	exports
+8c0d7576	seq_CHainExitJob	exports
+8c0d7756	seq_ChangeCurrSection	exports
+8c0d7802	limiti_curr_track	yamaha-rs7000 (CC BY 4.0)
+8c0d85ae	seq_RxMidiMtc	exports
+8c0d88cc	seq_RxMidiMtcMoveSpp	exports
+8c0d8bc6	send_moni_move_spp	yamaha-rs7000 (CC BY 4.0)
+8c0d8d68	set_mtc_frame_time	yamaha-rs7000 (CC BY 4.0)
+8c0d9064	seq_MtcConvSppToMtc	exports
+8c0d92b6	seq_MtcChangeMtcOfst	exports
+8c0d94dc	SndMmcLocateSub	yamaha-rs7000 (CC BY 4.0)
+8c0d9760	seq_SetMtcParam	yamaha-rs7000 (CC BY 4.0)
+8c0d97a4	seq_GetMtcParam	exports
+8c0d9880	seq_SetSoloOff	exports
+8c0d9900	seq_ChngSoloOff	exports
+8c0d996c	seq_SetMuteSolo	exports
+8c0d9a76	get_mute_bit	yamaha-rs7000 (CC BY 4.0)
+8c0d9b14	seq_LoadMute	exports
+8c0d9bcc	seq_mute_bit_map	exports
+8c0d9ccc	seq_StoreScene	exports
+8c0d9dc0	seq_LoadScene	exports
+8c0dacac	seq_PatPlayBkLoopPatt	exports
+8c0dae50	seq_PatPlayBkEnd	exports
+8c0daec8	seq_PatPlayBkEnd	exports
+8c0daf3c	seq_PatPlayBkEnd	exports
+8c0db6e4	change_pfx_param_track	yamaha-rs7000 (CC BY 4.0)
+8c0dba9a	seq_PlayTempoLoop	exports
+8c0dbba2	seq_PlaySceneLoop	exports
+8c0dbeca	seq_PlayAllNoteOff	exports
+8c0dbf6c	seq_PlayAllNoteOffArp	yamaha-rs7000 (CC BY 4.0)
+8c0dbff0	seq_PlayAllNoteOffAdtn	exports
+8c0dc08c	seq_PlayAllNoteOffPat	yamaha-rs7000 (CC BY 4.0)
+8c0dc13e	seq_PlayAllNoteOffTrByMute	exports
+8c0dc2b4	play_event	exports
+8c0dc378	play_event	exports
+8c0dc7c2	play_scene	exports
+8c0dca00	set_org_note_value	exports
+8c0dd314	seq_PlayMetro	exports
+8c0ddb52	seq_MidiDlyRepeat	exports
+8c0de5d8	seq_MonitorPlayOn	exports
+8c0df264	seq_SetPlayParam	yamaha-rs7000 (CC BY 4.0)
+8c0df4e4	seq_GetPlayParam	exports
+8c0df7aa	seq_GetPlayWork	exports
+8c0dfa18	seq_PutParam	exports
+8c0dfb24	seq_GetParam	exports
+8c0dfc24	seq_PutTrackParam	exports
+8c0dfcf8	seq_GetTrackParam	exports
+8c0dfe30	seq_PutGridGrvParam	exports
+8c0dfea2	seq_GetGridGrvParam	exports
+8c0e0010	seq_SetTrPlayLoop	exports
+8c0e014a	seq_SetRecQtzParam	exports
+8c0e0268	seq_TaskRealPlay	exports
+8c0e1678	seq_RecEvtSpp	exports
+8c0e18ec	seq_RecModeOn	exports
+8c0e1b22	set_RecLimitFcbTr	yamaha-rs7000 (CC BY 4.0)
+8c0e1c0e	seq_RecModeOff	exports
+8c0e24dc	del_extrusion_event	yamaha-rs7000 (CC BY 4.0)
+8c0e2620	seq_RecRealRecStop	exports
+8c0e28e6	get_rec_tr	yamaha-rs7000 (CC BY 4.0)
+8c0e3830	check_illeagal_phrase	yamaha-rs7000 (CC BY 4.0)
+8c0e3964	undo_real_song	yamaha-rs7000 (CC BY 4.0)
+8c0e3a8e	undo_real_chain	yamaha-rs7000 (CC BY 4.0)
+8c0e3c70	rec_stop_seq	yamaha-rs7000 (CC BY 4.0)
+8c0e48ce	seq_SetRecParam	exports
+8c0e49ae	seq_GetRecParam	exports
+8c0e5182	seq_ChangeRecMode	exports
+8c0e554e	seq_CheckRecTrChange	exports
+8c0e62a2	seq_SppSetCounter	exports
+8c0e6b5a	spp_patt_fwd	yamaha-rs7000 (CC BY 4.0)
+8c0e6d5c	seq_SetEorFlag	exports
+8c0e6dc2	seq_ClrEorFlag	exports
+8c0e6e22	seq_CheckEor	exports
+8c0e6f96	seq_SppMoveMtc	exports
+8c0e7070	seq_SppMoveMidiSpp	exports
+8c0e70d4	move_conductor_spp	yamaha-rs7000 (CC BY 4.0)
+8c0e7310	seq_EnterStepRec	exports
+8c0e7710	seq_EnterStepRec	exports
+8c0e7cda	seq_CompleteSlice	exports
+8c0e7da2	get_last_event_patt	yamaha-rs7000 (CC BY 4.0)
+8c0e7edc	get_last_event_conductor	yamaha-rs7000 (CC BY 4.0)
+8c0e8110	seq_SppRecallLoopStartAdrs	exports
+8c0e828e	seq_SppStoreLoopStartAdrs	exports
+8c0e871c	seq_SwControl	exports
+8c0e8cd8	seq_SwRecPlaying	exports
+8c0e8dea	seq_SwRecPlaying	exports
+8c0e8e88	seq_SwTop	exports
+8c0e8f20	seq_SwStop	exports
+8c0e9046	seq_SwPlay	exports
+8c0e9110	seq_SwPlayStop	exports
+8c0e91d0	seq_SwRecStop	exports
+8c0e933a	seq_SwNoteStandby	exports
+8c0e9394	seq_sampling_rec_stop	exports
+8c0e93d4	seq_sampling_rec_start	exports
+8c0e9452	seq_sampling_rec_stop	exports
+8c0e9500	seq_SwRecTop	exports
+8c0e955a	seq_ChangeSpp	exports
+8c0e966c	seq_SwFwdBwdOffEdit	exports
+8c0e970e	seq_SwFwdBwdOff	exports
+8c0e97c8	seq_MoveMeas	exports
+8c0e9ca8	rec_pre_stop	exports
+8c0e9eac	change_locate_continue	yamaha-rs7000 (CC BY 4.0)
+8c0e9f5e	change_spp_stop	yamaha-rs7000 (CC BY 4.0)
+8c0ea064	seq_SppSetTop	exports

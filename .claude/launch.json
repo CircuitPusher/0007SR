@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rs7k-gui-pattern",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "cd proto && exec python3 -m rs7k.gui ../RS7000FGrp/AUTOLD_1.R2A --no-browser --port 8710"],
+      "port": 8710
+    }
+  ]
+}
