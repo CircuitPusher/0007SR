@@ -44,6 +44,11 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   anche assembly) e i chiamanti. Contiene anche il blocco B, quindi stringhe e tabelle a 0x802xxxxx si risolvono.
   `names.tsv` = nomi dei nostri export + quelli CONFIRMED di yamaha-rs7000 (i nostri hanno la precedenza).
 
+- **MAME** in `MAME/` (sottoinsieme sparse del repository ufficiale, ignorato da git; aggiungere cartelle con
+  `git sparse-checkout add`). Compilazione di un solo driver: `cd MAME && make SUBTARGET=psr
+  SOURCES=src/mame/yamaha/ympsr2000.cpp -j8` (servono SDL3 e `pkgconf` da Homebrew; prima volta ~10 min).
+  Il driver `ympsr2000.cpp` (SH7709 + SED1335 + SWP30) e' il modello per il nostro driver RS7000.
+
 ## File dal gruppo FB (`RS7000FGrp/`, non redistribuire)
 `AUTOLD_1.R2A` e `RS7000 Original CD/AUTOLD_2.R2A`: 56 stili demo con blocco Pattern, section e frasi utente reali
 (dati di prova per il modo Pattern). `DEMO1-4.R1S`: Song RM1x, stesso formato eventi. `.R3A` = campioni.
