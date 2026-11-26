@@ -39,9 +39,27 @@ tecnici in SPEC 5d.
    il controller SCSI (registro 0x140C0016) in un ciclo di `tslp_tsk(3)`: serve il tempo nel kernel (passo 4) e
    una risposta del controller SCSI. Nuovi codici: -37 `tslp_tsk`, -53 `wai_sem` (per numerazione uITRON 3.0).
    Per leggere la console finche' manca il passo 5: estrarre le scritture `SCTDR` da `error.log`.
-4. Kernel finto: intercettare `trapa #31` (aggancio nel core o routine SH a VBR+0x100 che scrive su un indirizzo
-   magico), all'inizio solo log + ritorno 0; poi implementare i servizi man mano (task/scheduler per primo).
-5. Console: catturare la stampa (`8c016024` o SCI0 38400) su log. **Obiettivo della prima versione: prime righe
+4. **Fatto** (2026-11-26): kernel uITRON 3.0 sostitutivo nel driver. Task con contesto completo (banco 0, r8-r15,
+   SPC/SSR, PR, GBR, MAC), coda dei pronti per priorita' (main = task 1, priorita' 1), ciclo idle a VBR+0x800
+   (`trapa #0x80`), ritorno dai gestori (`trapa #0x81`) e dei task (`trapa #0x82`); semafori, flag, mailbox, pool
+   a dimensione variabile (a 0x8C600000), sleep/wakeup, sospensione, timeout. **Tempo**: dall'orologio emulato,
+   tick di 2 ms (la funzione "attendi ms" `8c11770c` chiama `tslp_tsk((ms+1)/2)`; il gestore TMU0 fa `trapa #26`
+   ogni due interrupt da 1 ms). **Interrupt**: quelli del TMU arrivano dall'INTC di MAME (VBR+0x600); SCI0 e IRQ1
+   (SCSI) sono sorgenti "virtuali" del driver, consegnate all'uscita dal kernel; ogni gestore registrato con
+   `def_int` gira con l'SR del pacchetto ({attr, gestore, SR}) e un livello almeno pari a quello della sorgente.
+   Periferiche aggiunte: SCI0 della console (TX, interrupt TXI), controller SCSI S1R72104 con bus vuoto (le
+   selezioni finiscono in timeout dopo 250 ms, IRQ1). Log del kernel su stdout con `-verbose` (non usare `-log`:
+   il core di MAME registra ogni lettura di EXPEVT/TRA).
+   **Risultato:** l'avvio arriva fino al prompt `CNS >`; le 61 righe della trascrizione originale sono identiche,
+   nessun servizio sconosciuto. 15 task creati (con priorita' diverse: SEQR 4, MIDI 5, KBDP 5, PMON 6, IDLE 11,
+   DISP 8, DETG 3, DEEF 7, AMTR 10, DEBG 1, SMD 9, LSM 9, WDT 10, AIT 10, LED 2 - non "tutte 1" come nel repo
+   esterno, che leggeva l'attributo), 14 avviati. L'LCD mostra la schermata di avvio "YAMAHA / MUSIC PRODUCTION
+   STUDIO / RS7000"; il resto del display aspetta pannello e altre periferiche.
+   Codici aggiunti: -104 `tget_blk` (p_blk, pool, dimensione, timeout), -141 `pget_blk`, -143 `rel_blk`,
+   -171 `twai_sem`, -57/-61/-63 `cre_mbx`/`rcv_msg`/`snd_msg`, -47 `clr_flg`, -21 `exd_tsk`, -25 `ter_tsk` (dalla
+   numerazione e dagli argomenti). Non ancora visti in uso: -107, -110, -13 e quelli del Test Program.
+5. **Fatto con il passo 4** per la trasmissione (SCI0 -> stdout, righe `console:`); manca la ricezione per poter
+   usare i comandi della console. Era: catturare la stampa (`8c016024` o SCI0 38400) su log. **Obiettivo della prima versione: prime righe
    sulla console e sequenza di creazione dei task nel log dei `trapa`.**
 6. Mappa indirizzi: da SPEC 5d e repo yamaha-rs7000; schema del service manual (immagini) quando qualcosa non torna.
 7. Poi: timer/interrupt (TMU, SCIF con interrupt da collegare all'INTC), LCD SED1335, pannello (porte, 74LV164,

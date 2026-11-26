@@ -34,14 +34,24 @@
 #include "video/sed1330.h"
 
 #include "emupal.h"
+
+#include <deque>
+#include <list>
+#include <map>
 #include "screen.h"
 #include "speaker.h"
 
 #define LOG_IO    (1U << 1)   // accesses to the not-yet-emulated windows
 #define LOG_FLASH (1U << 2)   // writes to the flash
-#define LOG_KERN  (1U << 3)   // kernel replacement: boot, trapa #31, exceptions, interrupts
-#define VERBOSE (LOG_IO | LOG_FLASH | LOG_KERN)
+#define LOG_KERN  (1U << 3)   // kernel replacement: tasks, def_int, unknown services, stops
+#define LOG_SVC   (1U << 4)   // every service call (a lot)
+#define VERBOSE (LOG_FLASH)
 #include "logmacro.h"
+
+// kernel and console messages go to stdout (shown with -verbose), so the machine can run without -log:
+// with -log MAME's own SH3 core logs every access to EXPEVT/TRA, i.e. every kernel entry
+#define KLOG_MASK (LOG_KERN)   // add LOG_SVC to trace every service call
+#define KLOG(mask, ...) do { if (KLOG_MASK & (mask)) osd_printf_verbose(__VA_ARGS__); } while (0)
 
 
 namespace {
@@ -74,17 +84,108 @@ private:
 	u8 ad_ctrl_r(offs_t offset) { return offset ? m_adcr : (m_adcsr | 0x80); }   // ADF = 1: conversion done
 	void ad_ctrl_w(offs_t offset, u8 data) { if (offset) m_adcr = data; else m_adcsr = data & 0x7f; }
 
-	// Kernel replacement. The real kernel (flash 0x00000-0x1FFFF) is not available: at reset we do what it would
-	// have done before starting the OS (copy block A to RAM, set up registers) and install exception stubs
-	// that report to the driver through a "magic" port in the unused area 7.
+	// ---- Kernel replacement (uITRON 3.0 subset) ----
+	// The real kernel (flash 0x00000-0x1FFFF) is not available. At reset we do what it would have done before
+	// starting the OS (copy block A to RAM, set up registers), and the exception vectors are tiny SH stubs that
+	// report to the driver through a "magic" port in the unused area 7. The driver then implements the
+	// services (trapa #31), the task switching, and the dispatch of interrupts to the handlers registered by
+	// the OS with def_int. Everything runs in exception context, where the caller's r0-r7 are in bank 0.
 	static constexpr u32 KERN_VBR   = 0x8c000000;  // kernel RAM 0x8C000000-0x8C00FFFF, unused by the OS
-	static constexpr u32 KERN_STACK = 0x8c00f000;  // stack for main (the kernel's initial task)
+	static constexpr u32 IDLE_PC    = KERN_VBR + 0x800;  // trapa #0x80 ; bra $-2   (no task ready)
+	static constexpr u32 HRET_PC    = KERN_VBR + 0x820;  // trapa #0x81             (interrupt handler returned)
+	static constexpr u32 TEXIT_PC   = KERN_VBR + 0x840;  // trapa #0x82             (task function returned)
+	static constexpr u32 MAIN_STACK = 0x8c00f000;  // stack of main (the kernel's initial task, ID 1)
+	static constexpr u32 IDLE_STACK = 0x8c00ff00;
+	static constexpr u32 MPL_BASE   = 0x8c600000;  // memory pool "share": RAM 0x8C5B95A4-0x8C6FFFFF is never used by the OS
+	static constexpr u32 STK_BASE   = 0x8c680000;  // task stacks, allocated upwards
+	static constexpr u32 INT_STACK  = 0x8c6f0000;  // interrupt handlers
 	static constexpr u32 OS_ENTRY   = 0x8c010040;  // main
 	static constexpr u32 MAGIC      = 0x1c000000;  // area 7, never used by the RS7000
+	static constexpr int TICK_MS    = 2;   // kernel time unit: the OS's ms delay calls tslp_tsk((ms+1)/2) (8c11770c),
+	                                       // and its 1 ms TMU0 handler signals the kernel (trapa #26) every other tick
+	static constexpr u32 SR_MD = 0x40000000, SR_RB = 0x20000000, SR_BL = 0x10000000;
+
+	struct sh_ctx { u32 r[16]; u32 pc, sr, pr, gbr, mach, macl; };
+	enum { TS_NONE = 0, TS_DORMANT, TS_READY, TS_WAIT };
+	enum { W_NONE = 0, W_SLEEP, W_DELAY, W_SEM, W_FLG, W_MBX, W_MPL };
+	struct tcb {
+		int state = TS_NONE, susp = 0, pri = 0, ipri = 0, wupcnt = 0;
+		u32 name = 0, exinf = 0, entry = 0, stack_top = 0, stksz = 0;
+		sh_ctx ctx = {};
+		int wait = W_NONE, wobj = 0;
+		u32 wptn = 0, wmode = 0, wptr = 0, wsize = 0;
+		bool timed = false;
+		attotime deadline;
+	};
+	struct sem_t { bool exists = false; u32 cnt = 0, exinf = 0, name = 0; std::list<int> q; };
+	struct flg_t { bool exists = false; u32 ptn = 0, atr = 0, exinf = 0, name = 0; std::list<int> q; };
+	struct mbx_t { bool exists = false; std::deque<u32> msg; std::list<int> q; };
+	struct mpl_t { bool exists = false; u32 base = 0, size = 0; std::map<u32, u32> free, used; std::list<int> q; };
+	struct inth_t { u32 handler = 0, sr = 0; };
+	struct frame_t { sh_ctx ctx; };
+
+	std::array<tcb, 64> m_tsk;
+	std::array<sem_t, 64> m_sem;
+	std::array<flg_t, 32> m_flg;
+	std::array<mbx_t, 32> m_mbx;
+	std::array<mpl_t, 8> m_mpl;
+	std::map<u32, inth_t> m_inth;
+	std::list<int> m_ready;          // ready queue by priority; the running task is the first one of its priority
+	std::vector<frame_t> m_frames;   // interrupted contexts while handlers run
+	int m_cur = 0;                   // running task, 0 = idle
+	bool m_dsp_off = false;          // loc_cpu
+	u32 m_stk_next = STK_BASE;
+	u64 m_svc_count = 0;
+
 	void magic_w(offs_t offset, u32 data);
 	void kernel_svc();
+	void kernel_exit();
 	void kernel_stop(const char *why);
 	static const char *svc_name(s32 code);
+
+	// CPU addresses: P1/P2 are folded onto the 29-bit physical space, P4 (0xE0000000-) is the on-chip area
+	static u32 phys(u32 a) { return a >= 0xe0000000 ? a : (a & 0x1fffffff); }
+	u32 rd32(u32 a) { return m_maincpu->space(AS_PROGRAM).read_dword(phys(a)); }
+	u16 rd16(u32 a) { return m_maincpu->space(AS_PROGRAM).read_word(phys(a)); }
+	void wr32(u32 a, u32 d) { m_maincpu->space(AS_PROGRAM).write_dword(phys(a), d); }
+	void wr16(u32 a, u16 d) { m_maincpu->space(AS_PROGRAM).write_word(phys(a), d); }
+	void save_ctx(sh_ctx &c);
+	void load_ctx(const sh_ctx &c);
+	void load_idle();
+	void set_ret(s32 ercd) { m_maincpu->set_state_int(SH4_R0_BK0, u32(ercd)); }
+
+	tcb *task(int id) { return (id > 0 && id < int(m_tsk.size()) && m_tsk[id].state != TS_NONE) ? &m_tsk[id] : nullptr; }
+	void rq_add(int id, bool head = false);
+	void rq_remove(int id) { m_ready.remove(id); }
+	bool in_handler() const { return !m_frames.empty(); }
+	s32 wait_cur(int type, int obj, s32 tmout);
+	void release(int id, s32 ercd);
+	void process_timeouts();
+	int int_level(u32 intevt);
+	void start_handler(u32 intevt);
+	void flg_check(int id);
+	void mpl_check(int id);
+	u32 mpl_alloc(mpl_t &p, u32 size);
+	bool mpl_free(mpl_t &p, u32 addr);
+	attotime now() { return m_maincpu->local_time(); }
+
+	// SCSI controller SPC7214 (Epson S1R72104 register set) with an empty bus: selections time out.
+	// Registers are bytes on the low lane of 16-bit words (reg n at +2n). Interrupt on IRQ1 (INTEVT 0x620).
+	u8 m_scsi[0x20] = {};
+	emu_timer *m_scsi_timer = nullptr;
+	u16 scsi_r(offs_t offset);
+	void scsi_w(offs_t offset, u16 data);
+	TIMER_CALLBACK_MEMBER(scsi_seltimeout);
+	void scsi_reset();
+	bool scsi_irq() const;
+
+	// SCI channel 0: the serial debug console (38400 8N1). Transmit only; lines are printed on stdout.
+	u8 m_sci_smr = 0, m_sci_brr = 0, m_sci_scr = 0, m_sci_tdr = 0, m_sci_ssr = 0x84, m_sci_scmr = 0;
+	std::string m_cons_line;
+	u8 sci_r(offs_t offset);
+	void sci_w(offs_t offset, u8 data);
+	void console_out(u8 c);
+	bool virtual_int(u32 &intevt, u32 target_sr);
 
 	// /CS5 and /CS6 slots that are not emulated yet: log every access
 	template <int Slot> u16 cs5_r(offs_t offset, u16 mem_mask);
@@ -156,50 +257,70 @@ void rs7000_state::flash_w(offs_t offset, u16 data, u16 mem_mask)
 	LOGMASKED(LOG_FLASH, "%08x: write FLASH     %08x = %04x & %04x\n", m_maincpu->pc(), offset * 2, data, mem_mask);
 }
 
-// uITRON 3.0 service codes used by the OS (r0 of trapa #31); names from yamaha-rs7000 reference/02-os-architecture.md
+// uITRON 3.0 service codes used by the OS (r0 of trapa #31). Names from yamaha-rs7000 reference/02-os-architecture.md
+// and the uITRON 3.0 numbering; "(u)" = deduced from the numbering and the call site, not from a string.
 const char *rs7000_state::svc_name(s32 code)
 {
 	switch (code)
 	{
 	case -7:   return "unl_cpu";
 	case -8:   return "loc_cpu";
+	case -13:  return "?(-13)";
 	case -14:  return "ref_cfg";
 	case -17:  return "cre_tsk";
 	case -20:  return "ref_tsk";
+	case -21:  return "exd_tsk(u)";
 	case -22:  return "ext_tsk";
 	case -23:  return "sta_tsk";
 	case -24:  return "get_tid";
+	case -25:  return "ter_tsk(u)";
 	case -27:  return "chg_pri";
 	case -28:  return "rot_rdq";
 	case -33:  return "sus_tsk";
 	case -35:  return "rsm_tsk";
-	case -37:  return "tslp_tsk";   // by uITRON 3.0 numbering (slp_tsk + 1); seen with r4 = 3 (ms) in SCSI polling
-	case -53:  return "wai_sem";    // by numbering; called from the wai_sem wrapper 8c015cf0
+	case -37:  return "tslp_tsk(u)";
 	case -38:  return "slp_tsk";
 	case -39:  return "wup_tsk";
 	case -41:  return "cre_flg";
 	case -44:  return "ref_flg";
 	case -46:  return "wai_flg";
+	case -47:  return "clr_flg(u)";
 	case -48:  return "set_flg";
 	case -49:  return "cre_sem";
 	case -52:  return "ref_sem";
+	case -53:  return "wai_sem(u)";
 	case -55:  return "sig_sem";
+	case -57:  return "cre_mbx(u)";
+	case -61:  return "rcv_msg(u)";
+	case -63:  return "snd_msg(u)";
 	case -65:  return "def_int";
 	case -84:  return "get_tim";
 	case -85:  return "dly_tsk";
-	case 0x74: return "ref_mpl";
-	case 0x77: return "cre_mpl";
+	case -137: return "cre_mpl";
+	case -140: return "ref_mpl";
+	case -141: return "pget_blk(u)";
+	case -143: return "rel_blk(u)";
+	case -104: return "tget_blk(u)";
+	case -171: return "twai_sem(u)";
 	default:   return "?";
 	}
 }
 
+enum : s32 { E_OK = 0, E_NOMEM = -10, E_NOSPT = -17, E_PAR = -33, E_ID = -35, E_NOEXS = -52, E_OBJ = -63,
+	E_CTX = -69, E_TMOUT = -85 };
+
 void rs7000_state::machine_start()
 {
-	// replace MAME's A/D register stubs (0x04000080-0x04000093)
 	address_space &space = m_maincpu->space(AS_PROGRAM);
+	// replace MAME's A/D register stubs (0x04000080-0x04000093)
 	space.install_read_handler(0x04000080, 0x0400008f, emu::rw_delegate(*this, FUNC(rs7000_state::ad_data_r)));
 	space.install_readwrite_handler(0x04000090, 0x04000093,
 			emu::rw_delegate(*this, FUNC(rs7000_state::ad_ctrl_r)), emu::rw_delegate(*this, FUNC(rs7000_state::ad_ctrl_w)));
+	// SCI channel 0 (console): MAME only stores the registers
+	space.install_readwrite_handler(0xfffffe80, 0xfffffe8f,
+			emu::rw_delegate(*this, FUNC(rs7000_state::sci_r)), emu::rw_delegate(*this, FUNC(rs7000_state::sci_w)));
+
+	m_scsi_timer = timer_alloc(FUNC(rs7000_state::scsi_seltimeout), this);
 
 	save_item(NAME(m_adcsr));
 	save_item(NAME(m_adcr));
@@ -216,7 +337,7 @@ void rs7000_state::machine_reset()
 	// boot code the kernel leaves for main (0 = normal start; 1 Test Program, 2 Factory Set, 0x0100-0x0A00 Auto-Load)
 	space.write_word(0x0c01003e, 0x0000);
 
-	// exception stubs: general exceptions (VBR+0x100, trapa included) and interrupts (VBR+0x600).
+	// exception stubs: general exceptions (VBR+0x100, trapa included), TLB miss (+0x400), interrupts (+0x600).
 	// Each one: mov.l @(lit,pc),r0 ; mov.l r0,@r0 ; rte ; nop ; .long magic+n  (r0 is bank 1 here)
 	auto stub = [&space](u32 at, u32 magic)
 	{
@@ -228,72 +349,883 @@ void rs7000_state::machine_reset()
 		space.write_dword(p + 8, magic);
 	};
 	stub(KERN_VBR + 0x100, 0xa0000000 | (MAGIC + 0));
-	stub(KERN_VBR + 0x400, 0xa0000000 | (MAGIC + 4));   // TLB miss (MMU is off: should never happen)
+	stub(KERN_VBR + 0x400, 0xa0000000 | (MAGIC + 4));
 	stub(KERN_VBR + 0x600, 0xa0000000 | (MAGIC + 8));
+	// loops that enter the kernel with private trap numbers
+	auto loop = [&space](u32 at, u8 trap)
+	{
+		u32 p = at & 0x1fffffff;
+		space.write_word(p + 0, 0xc300 | trap);   // trapa #trap
+		space.write_word(p + 2, 0xaffd);          // bra at
+		space.write_word(p + 4, 0x0009);          // nop
+	};
+	loop(IDLE_PC, 0x80);
+	loop(HRET_PC, 0x81);
+	loop(TEXIT_PC, 0x82);
+
+	// kernel objects
+	for (auto &t : m_tsk) t = tcb();
+	for (auto &s : m_sem) s = sem_t();
+	for (auto &f : m_flg) f = flg_t();
+	for (auto &b : m_mbx) b = mbx_t();
+	for (auto &p : m_mpl) p = mpl_t();
+	m_inth.clear();
+	m_ready.clear();
+	m_frames.clear();
+	m_dsp_off = false;
+	m_stk_next = STK_BASE;
+	m_svc_count = 0;
+	m_sci_ssr = 0x84;
+	m_sci_scr = 0;
+	m_cons_line.clear();
+	scsi_reset();
+
+	// main = initial task, ID 1, highest priority: the tasks it starts run only after it exits (ext_tsk)
+	tcb &t = m_tsk[1];
+	t.state = TS_READY;
+	t.pri = t.ipri = 1;
+	t.entry = OS_ENTRY;
+	t.stack_top = MAIN_STACK;
+	m_ready.push_back(1);
+	m_cur = 1;
 
 	m_maincpu->set_state_int(SH4_VBR, KERN_VBR);
-	m_maincpu->set_state_int(SH4_R15, KERN_STACK);
-	m_maincpu->set_state_int(SH_SR, 0x400000f0);   // privileged, register bank 0, interrupts masked (I=15)
+	m_maincpu->set_state_int(SH4_R15, MAIN_STACK);
+	m_maincpu->set_state_int(SH_SR, 0x400000f0);   // privileged, register bank 0, interrupts masked until main enables them
 	m_maincpu->set_state_int(SH4_PC, OS_ENTRY);
-	LOGMASKED(LOG_KERN, "kernel: block A copied, start at %08x, VBR %08x, SP %08x\n", OS_ENTRY, KERN_VBR, KERN_STACK);
+	KLOG(LOG_KERN, "kernel: block A copied, start at %08x, VBR %08x, SP %08x\n", OS_ENTRY, KERN_VBR, MAIN_STACK);
 }
 
 void rs7000_state::kernel_stop(const char *why)
 {
-	LOGMASKED(LOG_KERN, "kernel: STOP (%s) at %08x, SR %08x\n", why,
-			u32(m_maincpu->state_int(SH4_SPC)), u32(m_maincpu->state_int(SH4_SSR)));
+	KLOG(LOG_KERN, "kernel: STOP (%s) at %08x, SR %08x, task %d\n", why,
+			u32(m_maincpu->state_int(SH4_SPC)), u32(m_maincpu->state_int(SH4_SSR)), m_cur);
+	osd_printf_info("rs7000 kernel: stop (%s) at %08x\n", why, u32(m_maincpu->state_int(SH4_SPC)));
 	m_maincpu->suspend(SUSPEND_REASON_DISABLE, true);
+}
+
+void rs7000_state::save_ctx(sh_ctx &c)
+{
+	for (int i = 0; i < 8; i++)
+		c.r[i] = m_maincpu->state_int(SH4_R0_BK0 + i);
+	for (int i = 8; i < 16; i++)
+		c.r[i] = m_maincpu->state_int(SH4_R0 + i);
+	c.pc = m_maincpu->state_int(SH4_SPC);
+	c.sr = m_maincpu->state_int(SH4_SSR);
+	c.pr = m_maincpu->state_int(SH4_PR);
+	c.gbr = m_maincpu->state_int(SH4_GBR);
+	c.mach = m_maincpu->state_int(SH4_MACH);
+	c.macl = m_maincpu->state_int(SH4_MACL);
+}
+
+void rs7000_state::load_ctx(const sh_ctx &c)
+{
+	for (int i = 0; i < 8; i++)
+		m_maincpu->set_state_int(SH4_R0_BK0 + i, c.r[i]);
+	for (int i = 8; i < 16; i++)
+		m_maincpu->set_state_int(SH4_R0 + i, c.r[i]);
+	m_maincpu->set_state_int(SH4_SPC, c.pc);
+	m_maincpu->set_state_int(SH4_SSR, c.sr & ~(SR_RB | SR_BL));
+	m_maincpu->set_state_int(SH4_PR, c.pr);
+	m_maincpu->set_state_int(SH4_GBR, c.gbr);
+	m_maincpu->set_state_int(SH4_MACH, c.mach);
+	m_maincpu->set_state_int(SH4_MACL, c.macl);
+}
+
+void rs7000_state::load_idle()
+{
+	sh_ctx c = {};
+	c.r[15] = IDLE_STACK;
+	c.pc = IDLE_PC;
+	c.sr = SR_MD;   // interrupts enabled
+	load_ctx(c);
+}
+
+// ready queue: by priority (lower number first); FIFO within a priority, or at the head (preempted task)
+void rs7000_state::rq_add(int id, bool head)
+{
+	int pri = m_tsk[id].pri;
+	auto it = m_ready.begin();
+	while (it != m_ready.end() && (head ? m_tsk[*it].pri < pri : m_tsk[*it].pri <= pri))
+		++it;
+	m_ready.insert(it, id);
+}
+
+// the running task waits; returns the error code to give back now (blocking: result set at release)
+s32 rs7000_state::wait_cur(int type, int obj, s32 tmout)
+{
+	if (in_handler() || !m_cur)
+		return E_CTX;
+	if (tmout == 0)
+		return E_TMOUT;
+	tcb &t = m_tsk[m_cur];
+	t.state = TS_WAIT;
+	t.wait = type;
+	t.wobj = obj;
+	t.timed = tmout > 0;
+	if (t.timed)
+		t.deadline = now() + attotime::from_msec(tmout * TICK_MS);
+	rq_remove(m_cur);
+	return E_OK;   // replaced at release
+}
+
+void rs7000_state::release(int id, s32 ercd)
+{
+	tcb &t = m_tsk[id];
+	switch (t.wait)
+	{
+	case W_SEM: m_sem[t.wobj].q.remove(id); break;
+	case W_FLG: m_flg[t.wobj].q.remove(id); break;
+	case W_MBX: m_mbx[t.wobj].q.remove(id); break;
+	case W_MPL: m_mpl[t.wobj].q.remove(id); break;
+	}
+	t.ctx.r[0] = u32(ercd);
+	t.wait = W_NONE;
+	t.timed = false;
+	t.state = TS_READY;
+	if (!t.susp)
+		rq_add(id);
+}
+
+void rs7000_state::process_timeouts()
+{
+	attotime n = now();
+	for (int id = 1; id < int(m_tsk.size()); id++)
+	{
+		tcb &t = m_tsk[id];
+		if (t.state == TS_WAIT && t.timed && t.deadline <= n)
+			release(id, t.wait == W_DELAY ? E_OK : E_TMOUT);
+	}
+}
+
+// interrupt priority level of a source, from the IPR registers
+int rs7000_state::int_level(u32 intevt)
+{
+	auto ipr = [this](u32 a, int sh) { return (rd16(a) >> sh) & 15; };
+	if (intevt == 0x400) return ipr(0xfffffee2, 12);                       // TMU0
+	if (intevt == 0x420) return ipr(0xfffffee2, 8);                        // TMU1
+	if (intevt == 0x440 || intevt == 0x460) return ipr(0xfffffee2, 4);     // TMU2
+	if (intevt >= 0x480 && intevt <= 0x4c0) return ipr(0xfffffee2, 0);     // RTC
+	if (intevt >= 0x4e0 && intevt <= 0x540) return ipr(0xfffffee4, 4);     // SCI
+	if (intevt == 0x560) return ipr(0xfffffee4, 12);                       // WDT
+	if (intevt == 0x580 || intevt == 0x5a0) return ipr(0xfffffee4, 8);     // REF
+	if (intevt >= 0x600 && intevt <= 0x660) return ipr(0x04000016, (intevt - 0x600) / 0x20 * 4);  // IRQ0-3
+	if (intevt == 0x680 || intevt == 0x6a0) return ipr(0x04000018, (intevt - 0x680) / 0x20 * 4);  // IRQ4-5
+	if (intevt == 0x700) return ipr(0x04000018, 12);                       // PINT0-7
+	if (intevt == 0x720) return ipr(0x04000018, 8);                        // PINT8-15
+	if (intevt >= 0x800 && intevt <= 0x860) return ipr(0x0400001a, 12);    // DMAC
+	if (intevt >= 0x880 && intevt <= 0x8e0) return ipr(0x0400001a, 8);     // IrDA / SCIF1
+	if (intevt >= 0x900 && intevt <= 0x960) return ipr(0x0400001a, 4);     // SCIF2
+	if (intevt == 0x980) return ipr(0x0400001a, 0);                        // ADC
+	return 15;
+}
+
+// run the handler registered with def_int; the interrupted context is restored when it returns (HRET_PC)
+void rs7000_state::start_handler(u32 intevt)
+{
+	auto h = m_inth.find(intevt);
+	if (h == m_inth.end())
+	{
+		KLOG(LOG_KERN, "kernel: interrupt %03x without handler\n", intevt);
+		kernel_stop("interrupt without handler");
+		return;
+	}
+	frame_t f;
+	save_ctx(f.ctx);
+	m_frames.push_back(f);
+	sh_ctx c = f.ctx;
+	u32 lvl = std::max<u32>(int_level(intevt), (h->second.sr >> 4) & 15);
+	c.pc = h->second.handler;
+	c.sr = (h->second.sr & ~(SR_RB | SR_BL | 0xf0)) | SR_MD | (lvl << 4);
+	c.pr = HRET_PC;
+	if (m_frames.size() == 1)
+		c.r[15] = INT_STACK;
+	load_ctx(c);
+}
+
+// interrupt sources emulated by the driver (MAME's SH3 INTC does not know them): level-triggered
+bool rs7000_state::virtual_int(u32 &intevt, u32 target_sr)
+{
+	int mask = (target_sr >> 4) & 15;
+	struct { u32 code; bool active; } src[] = {
+		{ 0x500, (m_sci_ssr & 0x40) && (m_sci_scr & 0x40) },   // SCI RXI
+		{ 0x520, (m_sci_ssr & 0x80) && (m_sci_scr & 0x80) },   // SCI TXI
+		{ 0x620, scsi_irq() },                                  // IRQ1: SCSI controller
+	};
+	for (auto &s : src)
+		if (s.active && m_inth.count(s.code) && int_level(s.code) > mask)
+		{
+			intevt = s.code;
+			return true;
+		}
+	return false;
+}
+
+// leaving the kernel: timeouts, task switch (only at task level), pending interrupts of the emulated sources
+void rs7000_state::kernel_exit()
+{
+	process_timeouts();
+	if (!in_handler() && !m_dsp_off)
+	{
+		int next = m_ready.empty() ? 0 : m_ready.front();
+		if (next != m_cur)
+		{
+			if (m_cur && m_tsk[m_cur].state != TS_NONE)
+				save_ctx(m_tsk[m_cur].ctx);
+			m_cur = next;
+			if (next)
+				load_ctx(m_tsk[next].ctx);
+			else
+				load_idle();
+		}
+	}
+	u32 intevt;
+	if (virtual_int(intevt, m_maincpu->state_int(SH4_SSR)))
+		start_handler(intevt);
 }
 
 void rs7000_state::magic_w(offs_t offset, u32 data)
 {
-	address_space &space = m_maincpu->space(AS_PROGRAM);
 	switch (offset)
 	{
 	case 0: // general exception
 	{
-		u32 expevt = space.read_dword(0xffffffd4);
-		if (expevt == 0x160)
-			kernel_svc();
-		else
+		u32 expevt = rd32(0xffffffd4);
+		if (expevt != 0x160)
 		{
-			LOGMASKED(LOG_KERN, "kernel: exception EXPEVT %03x\n", expevt);
+			KLOG(LOG_KERN, "kernel: exception EXPEVT %03x\n", expevt);
 			kernel_stop("exception");
+			return;
 		}
+		u32 tra = rd32(0xffffffd0) >> 2;
+		switch (tra)
+		{
+		case 0x1f: kernel_svc(); break;
+		case 0x1a: break;   // system tick from the OS's TMU0 handler: time comes from the emulated clock
+		case 0x80: break;   // idle
+		case 0x81:          // interrupt handler returned
+			if (m_frames.empty())
+			{
+				kernel_stop("handler return without frame");
+				return;
+			}
+			load_ctx(m_frames.back().ctx);
+			m_frames.pop_back();
+			break;
+		case 0x82:          // task function returned: ext_tsk
+			m_maincpu->set_state_int(SH4_R0_BK0, u32(-22));
+			kernel_svc();
+			break;
+		default:
+			KLOG(LOG_KERN, "kernel: unknown trapa #%02x at %08x\n", tra, u32(m_maincpu->state_int(SH4_SPC)));
+			break;
+		}
+		kernel_exit();
 		break;
 	}
 	case 1:
 		kernel_stop("TLB miss");
 		break;
-	case 2: // interrupt
-		LOGMASKED(LOG_KERN, "kernel: interrupt INTEVT %03x INTEVT2 %03x\n", space.read_dword(0xffffffd8), space.read_dword(0x04000000));
-		kernel_stop("interrupt, not handled yet");
+	case 2: // interrupt from the SH7709 INTC (TMU...)
+		start_handler(rd32(0x04000000));
+		kernel_exit();
 		break;
+	}
+}
+
+void rs7000_state::flg_check(int id)
+{
+	flg_t &f = m_flg[id];
+	for (auto it = f.q.begin(); it != f.q.end(); )
+	{
+		tcb &t = m_tsk[*it];
+		bool ok = (t.wmode & 2) ? (f.ptn & t.wptn) != 0 : (f.ptn & t.wptn) == t.wptn;
+		if (!ok) { ++it; continue; }
+		wr32(t.wptr, f.ptn);
+		if (t.wmode & 1)
+			f.ptn = 0;
+		int tid = *it;
+		it = f.q.erase(it);
+		t.wait = W_NONE;   // already out of the queue
+		release(tid, E_OK);
+	}
+}
+
+u32 rs7000_state::mpl_alloc(mpl_t &p, u32 size)
+{
+	size = (size + 15) & ~15;
+	for (auto it = p.free.begin(); it != p.free.end(); ++it)
+		if (it->second >= size)
+		{
+			u32 a = it->first, s = it->second;
+			p.free.erase(it);
+			if (s > size)
+				p.free[a + size] = s - size;
+			p.used[a] = size;
+			return a;
+		}
+	return 0;
+}
+
+bool rs7000_state::mpl_free(mpl_t &p, u32 addr)
+{
+	auto u = p.used.find(addr);
+	if (u == p.used.end())
+		return false;
+	u32 size = u->second;
+	p.used.erase(u);
+	auto n = p.free.emplace(addr, size).first;
+	auto next = std::next(n);
+	if (next != p.free.end() && n->first + n->second == next->first)
+	{
+		n->second += next->second;
+		p.free.erase(next);
+	}
+	if (n != p.free.begin())
+	{
+		auto prev = std::prev(n);
+		if (prev->first + prev->second == n->first)
+		{
+			prev->second += n->second;
+			p.free.erase(n);
+		}
+	}
+	return true;
+}
+
+void rs7000_state::mpl_check(int id)
+{
+	mpl_t &p = m_mpl[id];
+	while (!p.q.empty())
+	{
+		tcb &t = m_tsk[p.q.front()];
+		u32 a = mpl_alloc(p, t.wsize);
+		if (!a)
+			break;
+		wr32(t.wptr, a);
+		release(p.q.front(), E_OK);
 	}
 }
 
 // trapa #31: service code in r0, parameters in r4-r7 (bank 0, the caller's registers), error code back in r0
 void rs7000_state::kernel_svc()
 {
-	u32 tra = m_maincpu->space(AS_PROGRAM).read_dword(0xffffffd0);
 	s32 code = s32(m_maincpu->state_int(SH4_R0_BK0));
-	if (code < -128 || code > 127)   // cre_mpl is loaded with mov.w (0xff77): keep the low byte, 0x77
-		code = u8(code);
 	u32 r4 = m_maincpu->state_int(SH4_R4_BK0);
 	u32 r5 = m_maincpu->state_int(SH4_R5_BK0);
 	u32 r6 = m_maincpu->state_int(SH4_R6_BK0);
 	u32 r7 = m_maincpu->state_int(SH4_R7_BK0);
 	u32 pc = m_maincpu->state_int(SH4_SPC);
+	int self = in_handler() ? 0 : m_cur;
+	m_svc_count++;
 
-	LOGMASKED(LOG_KERN, "trapa #%02x %4d %-8s r4=%08x r5=%08x r6=%08x r7=%08x  from %08x\n",
-			tra >> 2, code, svc_name(code), r4, r5, r6, r7, pc);
+	KLOG(LOG_SVC, "svc %4d %-12s r4=%08x r5=%08x r6=%08x r7=%08x  task %2d from %08x\n",
+			code, svc_name(code), r4, r5, r6, r7, self, pc);
 
-	if (code == -22) // ext_tsk: main ends
+	auto tid = [self](u32 id) { return id ? int(s16(id)) : self; };
+	s32 ret = E_OK;
+	switch (code)
 	{
-		kernel_stop("ext_tsk");
-		return;
+	// --- tasks ---
+	case -17: // cre_tsk(tskid, pk_ctsk{exinf, tskatr, task, itskpri.h, stksz, -, name})
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_tsk.size())) { ret = E_ID; break; }
+		if (m_tsk[id].state != TS_NONE) { ret = E_OBJ; break; }
+		tcb &t = m_tsk[id];
+		t = tcb();
+		t.state = TS_DORMANT;
+		t.exinf = rd32(r5 + 0);
+		t.entry = rd32(r5 + 8);
+		t.pri = t.ipri = rd16(r5 + 12);
+		t.stksz = rd32(r5 + 16);
+		t.name = rd32(r5 + 24);
+		t.stack_top = (m_stk_next + t.stksz + 15) & ~15;
+		m_stk_next = t.stack_top + 64;   // small gap between stacks
+		KLOG(LOG_KERN, "kernel: cre_tsk %2d entry %08x pri %d stack %d at %08x\n", id, t.entry, t.pri, t.stksz, t.stack_top);
+		break;
 	}
-	m_maincpu->set_state_int(SH4_R0_BK0, 0);   // E_OK (not implemented yet: every call "succeeds")
+	case -23: // sta_tsk(tskid, stacd)
+	{
+		tcb *t = task(s16(r4));
+		if (!t) { ret = E_NOEXS; break; }
+		if (t->state != TS_DORMANT) { ret = E_OBJ; break; }
+		t->ctx = sh_ctx();
+		t->ctx.r[4] = r5;
+		t->ctx.r[15] = t->stack_top;
+		t->ctx.pc = t->entry;
+		t->ctx.pr = TEXIT_PC;
+		t->ctx.sr = SR_MD;
+		t->pri = t->ipri;
+		t->wupcnt = 0;
+		t->susp = 0;
+		t->state = TS_READY;
+		rq_add(s16(r4));
+		KLOG(LOG_KERN, "kernel: sta_tsk %2d\n", s16(r4));
+		break;
+	}
+	case -22: // ext_tsk
+	case -21: // exd_tsk
+		if (!self) { ret = E_CTX; break; }
+		KLOG(LOG_KERN, "kernel: task %d exits (%s)\n", self, svc_name(code));
+		rq_remove(self);
+		m_tsk[self].state = (code == -21) ? TS_NONE : TS_DORMANT;
+		break;
+	case -25: // ter_tsk(tskid)
+	{
+		int id = s16(r4);
+		tcb *t = task(id);
+		if (!t) { ret = E_NOEXS; break; }
+		if (id == self || t->state == TS_DORMANT) { ret = E_OBJ; break; }
+		if (t->state == TS_WAIT) { release(id, E_OK); }
+		rq_remove(id);
+		t->state = TS_DORMANT;
+		break;
+	}
+	case -24: // get_tid(p_tskid): 16-bit ID
+		wr16(r4, self);
+		break;
+	case -20: // ref_tsk(pk_rtsk, tskid)
+	{
+		int id = tid(r5);
+		tcb *t = task(id);
+		if (!t) { ret = E_NOEXS; break; }
+		static const u32 st[] = { 0, 0x10, 2, 4 };
+		u32 stat = (id == m_cur && !in_handler()) ? 1 : st[t->state];
+		if (t->susp) stat = (stat == 4) ? 0x0c : 0x08;
+		wr32(r4 + 0, t->exinf);
+		wr32(r4 + 4, t->pri);
+		wr32(r4 + 8, stat);
+		break;
+	}
+	case -27: // chg_pri(tskid, tskpri)
+	{
+		int id = tid(r4);
+		tcb *t = task(id);
+		if (!t) { ret = E_NOEXS; break; }
+		t->pri = r5 ? int(s16(r5)) : t->ipri;
+		if (std::find(m_ready.begin(), m_ready.end(), id) != m_ready.end())
+		{
+			rq_remove(id);
+			rq_add(id);
+		}
+		break;
+	}
+	case -28: // rot_rdq(tskpri)
+	{
+		int pri = r4 ? int(s16(r4)) : (self ? m_tsk[self].pri : 0);
+		auto it = std::find_if(m_ready.begin(), m_ready.end(), [&](int i) { return m_tsk[i].pri == pri; });
+		if (it != m_ready.end())
+		{
+			int id = *it;
+			m_ready.erase(it);
+			rq_add(id);
+		}
+		break;
+	}
+	case -33: // sus_tsk(tskid)
+	{
+		int id = s16(r4);
+		tcb *t = task(id);
+		if (!t) { ret = E_NOEXS; break; }
+		if (id == self || t->state == TS_DORMANT) { ret = E_OBJ; break; }
+		if (!t->susp++)
+			rq_remove(id);
+		break;
+	}
+	case -35: // rsm_tsk(tskid)
+	{
+		int id = s16(r4);
+		tcb *t = task(id);
+		if (!t) { ret = E_NOEXS; break; }
+		if (!t->susp) { ret = E_OBJ; break; }
+		if (!--t->susp && t->state == TS_READY)
+			rq_add(id);
+		break;
+	}
+	case -38: // slp_tsk
+	case -37: // tslp_tsk(tmout)
+	{
+		if (!self) { ret = E_CTX; break; }
+		tcb &t = m_tsk[self];
+		if (t.wupcnt) { t.wupcnt--; break; }
+		ret = wait_cur(W_SLEEP, 0, code == -38 ? -1 : s32(r4));
+		break;
+	}
+	case -39: // wup_tsk(tskid)
+	{
+		int id = s16(r4);
+		tcb *t = task(id);
+		if (!t) { ret = E_NOEXS; break; }
+		if (id == self || t->state == TS_DORMANT) { ret = E_OBJ; break; }
+		if (t->state == TS_WAIT && t->wait == W_SLEEP)
+			release(id, E_OK);
+		else
+			t->wupcnt++;
+		break;
+	}
+	case -85: // dly_tsk(dlytim)
+		ret = wait_cur(W_DELAY, 0, std::max<s32>(s32(r4), 1));
+		break;
+	case -84: // get_tim(pk_tim{utime.h, -, ltime.w}) in ms
+	{
+		u64 ms = now().as_ticks(1000);
+		wr16(r4 + 0, u16(ms >> 32));
+		wr32(r4 + 4, u32(ms));
+		break;
+	}
+
+	// --- semaphores ---
+	case -49: // cre_sem(semid, pk_csem{exinf, sematr, isemcnt, name})
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_sem.size())) { ret = E_ID; break; }
+		if (m_sem[id].exists) { ret = E_OBJ; break; }
+		m_sem[id] = sem_t();
+		m_sem[id].exists = true;
+		m_sem[id].exinf = rd32(r5 + 0);
+		m_sem[id].cnt = rd32(r5 + 8);
+		m_sem[id].name = rd32(r5 + 12);
+		break;
+	}
+	case -55: // sig_sem(semid)
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_sem.size()) || !m_sem[id].exists) { ret = E_NOEXS; break; }
+		if (!m_sem[id].q.empty())
+			release(m_sem[id].q.front(), E_OK);
+		else
+			m_sem[id].cnt++;
+		break;
+	}
+	case -53:  // wai_sem(semid)
+	case -171: // twai_sem(semid, tmout)
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_sem.size()) || !m_sem[id].exists) { ret = E_NOEXS; break; }
+		if (m_sem[id].cnt) { m_sem[id].cnt--; break; }
+		ret = wait_cur(W_SEM, id, code == -53 ? -1 : s32(r5));
+		if (ret == E_OK)
+			m_sem[id].q.push_back(self);
+		break;
+	}
+	case -52: // ref_sem(pk_rsem{exinf, wtsk, semcnt}, semid)
+	{
+		int id = s16(r5);
+		if (id <= 0 || id >= int(m_sem.size()) || !m_sem[id].exists) { ret = E_NOEXS; break; }
+		wr32(r4 + 0, m_sem[id].exinf);
+		wr32(r4 + 4, m_sem[id].q.empty() ? 0 : u32(m_sem[id].q.front()) << 16);
+		wr32(r4 + 8, m_sem[id].cnt);
+		break;
+	}
+
+	// --- event flags ---
+	case -41: // cre_flg(flgid, pk_cflg{exinf, flgatr, iflgptn, name})
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_flg.size())) { ret = E_ID; break; }
+		if (m_flg[id].exists) { ret = E_OBJ; break; }
+		m_flg[id] = flg_t();
+		m_flg[id].exists = true;
+		m_flg[id].exinf = rd32(r5 + 0);
+		m_flg[id].atr = rd32(r5 + 4);
+		m_flg[id].ptn = rd32(r5 + 8);
+		m_flg[id].name = rd32(r5 + 12);
+		break;
+	}
+	case -48: // set_flg(flgid, setptn)
+	case -47: // clr_flg(flgid, clrptn)
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_flg.size()) || !m_flg[id].exists) { ret = E_NOEXS; break; }
+		if (code == -48)
+		{
+			m_flg[id].ptn |= r5;
+			flg_check(id);
+		}
+		else
+			m_flg[id].ptn &= r5;
+		break;
+	}
+	case -46: // wai_flg(p_flgptn, flgid, waiptn, wfmode)  wfmode: 2 = OR (else AND), 1 = clear
+	{
+		int id = s16(r5);
+		if (id <= 0 || id >= int(m_flg.size()) || !m_flg[id].exists) { ret = E_NOEXS; break; }
+		flg_t &f = m_flg[id];
+		bool ok = (r7 & 2) ? (f.ptn & r6) != 0 : (f.ptn & r6) == r6;
+		if (ok)
+		{
+			wr32(r4, f.ptn);
+			if (r7 & 1) f.ptn = 0;
+			break;
+		}
+		ret = wait_cur(W_FLG, id, -1);
+		if (ret == E_OK)
+		{
+			tcb &t = m_tsk[self];
+			t.wptr = r4; t.wptn = r6; t.wmode = r7;
+			f.q.push_back(self);
+		}
+		break;
+	}
+	case -44: // ref_flg(pk_rflg{exinf, wtsk, flgptn}, flgid)
+	{
+		int id = s16(r5);
+		if (id <= 0 || id >= int(m_flg.size()) || !m_flg[id].exists) { ret = E_NOEXS; break; }
+		wr32(r4 + 0, m_flg[id].exinf);
+		wr32(r4 + 4, m_flg[id].q.empty() ? 0 : u32(m_flg[id].q.front()) << 16);
+		wr32(r4 + 8, m_flg[id].ptn);
+		break;
+	}
+
+	// --- mailboxes (codes from the numbering) ---
+	case -57: // cre_mbx(mbxid, pk)
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_mbx.size())) { ret = E_ID; break; }
+		m_mbx[id] = mbx_t();
+		m_mbx[id].exists = true;
+		KLOG(LOG_KERN, "kernel: cre_mbx %d\n", id);
+		break;
+	}
+	case -63: // snd_msg(mbxid, pk_msg)
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_mbx.size()) || !m_mbx[id].exists) { ret = E_NOEXS; break; }
+		if (!m_mbx[id].q.empty())
+		{
+			int t = m_mbx[id].q.front();
+			wr32(m_tsk[t].wptr, r5);
+			release(t, E_OK);
+		}
+		else
+			m_mbx[id].msg.push_back(r5);
+		break;
+	}
+	case -61: // rcv_msg(ppk_msg, mbxid)
+	{
+		int id = s16(r5);
+		if (id <= 0 || id >= int(m_mbx.size()) || !m_mbx[id].exists) { ret = E_NOEXS; break; }
+		if (!m_mbx[id].msg.empty())
+		{
+			wr32(r4, m_mbx[id].msg.front());
+			m_mbx[id].msg.pop_front();
+			break;
+		}
+		ret = wait_cur(W_MBX, id, -1);
+		if (ret == E_OK)
+		{
+			m_tsk[self].wptr = r4;
+			m_mbx[id].q.push_back(self);
+		}
+		break;
+	}
+
+	// --- variable-size memory pool ---
+	case -137: // cre_mpl(mplid, pk_cmpl{exinf, mplatr, mplsz, name})
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_mpl.size())) { ret = E_ID; break; }
+		mpl_t &p = m_mpl[id];
+		p = mpl_t();
+		p.exists = true;
+		p.base = MPL_BASE;
+		p.size = rd32(r5 + 8);
+		p.free[p.base] = p.size;
+		KLOG(LOG_KERN, "kernel: cre_mpl %d size %x at %08x\n", id, p.size, p.base);
+		break;
+	}
+	case -141: // pget_blk(p_blk, mplid, blksz)  (blocking get_blk would be the same while memory lasts)
+	{
+		int id = s16(r5);
+		if (id <= 0 || id >= int(m_mpl.size()) || !m_mpl[id].exists) { ret = E_NOEXS; break; }
+		u32 a = mpl_alloc(m_mpl[id], r6);
+		if (a)
+			wr32(r4, a);
+		else
+		{
+			KLOG(LOG_KERN, "kernel: memory pool %d full (%x bytes asked)\n", id, r6);
+			ret = E_TMOUT;
+		}
+		break;
+	}
+	case -104: // tget_blk(p_blk, mplid, blksz, tmout): seen with tmout 1 for the LSM work area (0x6000 bytes)
+	{
+		int id = s16(r5);
+		if (id <= 0 || id >= int(m_mpl.size()) || !m_mpl[id].exists) { ret = E_NOEXS; break; }
+		u32 a = mpl_alloc(m_mpl[id], r6);
+		if (a) { wr32(r4, a); break; }
+		ret = wait_cur(W_MPL, id, s32(r7));
+		if (ret == E_OK)
+		{
+			m_tsk[self].wptr = r4;
+			m_tsk[self].wsize = r6;
+			m_mpl[id].q.push_back(self);
+		}
+		break;
+	}
+	case -143: // rel_blk(mplid, blk)
+	{
+		int id = s16(r4);
+		if (id <= 0 || id >= int(m_mpl.size()) || !m_mpl[id].exists) { ret = E_NOEXS; break; }
+		if (!mpl_free(m_mpl[id], r5)) { ret = E_PAR; break; }
+		mpl_check(id);
+		break;
+	}
+	case -140: // ref_mpl(pk_rmpl{exinf, wtsk, frsz, maxsz}, mplid)
+	{
+		int id = s16(r5);
+		if (id <= 0 || id >= int(m_mpl.size()) || !m_mpl[id].exists) { ret = E_NOEXS; break; }
+		u32 total = 0, maxsz = 0;
+		for (auto &f : m_mpl[id].free) { total += f.second; maxsz = std::max(maxsz, f.second); }
+		wr32(r4 + 0, 0);
+		wr32(r4 + 4, 0);
+		wr32(r4 + 8, total);
+		wr32(r4 + 12, maxsz);
+		break;
+	}
+
+	// --- interrupts and system ---
+	case -65: // def_int(dintno, pk_dint{dintatr, inthdr, sr})
+		m_inth[r4] = inth_t{ rd32(r5 + 4), rd32(r5 + 8) };
+		KLOG(LOG_KERN, "kernel: def_int %03x -> %08x (SR %08x)\n", r4, rd32(r5 + 4), rd32(r5 + 8));
+		break;
+	case -8: // loc_cpu
+		m_maincpu->set_state_int(SH4_SSR, m_maincpu->state_int(SH4_SSR) | 0xf0);
+		if (!in_handler()) m_dsp_off = true;
+		break;
+	case -7: // unl_cpu
+		m_maincpu->set_state_int(SH4_SSR, m_maincpu->state_int(SH4_SSR) & ~0xf0);
+		if (!in_handler()) m_dsp_off = false;
+		break;
+	case -14: // ref_cfg: nothing useful to report
+		break;
+
+	default:
+		KLOG(LOG_KERN, "kernel: UNKNOWN service %d r4=%08x r5=%08x r6=%08x r7=%08x task %d from %08x\n",
+				code, r4, r5, r6, r7, self, pc);
+		ret = E_NOSPT;
+		break;
+	}
+	set_ret(ret);
+}
+
+void rs7000_state::scsi_reset()
+{
+	std::fill(std::begin(m_scsi), std::end(m_scsi), 0);
+	m_scsi[0x09] = 0x80;   // SCSIMODE0: SINTEN
+	m_scsi[0x11] = 0x01;   // FIFOCTL: EMPTY
+	m_scsi[0x13] = 0xff;   // NDMASIZE
+	if (m_scsi_timer)
+		m_scsi_timer->adjust(attotime::never);
+}
+
+bool rs7000_state::scsi_irq() const
+{
+	return (m_scsi[0x09] & 0x80) && ((m_scsi[0x00] & 0xc3) || m_scsi[0x01] || m_scsi[0x02]);
+}
+
+TIMER_CALLBACK_MEMBER(rs7000_state::scsi_seltimeout)
+{
+	m_scsi[0x00] &= ~0x20;   // EXEC done
+	m_scsi[0x01] |= 0x20;    // SCSIINT1: SELTO (nobody answered)
+	KLOG(LOG_KERN, "scsi: selection timeout (id %d)\n", m_scsi[0x0f] & 7);
+}
+
+u16 rs7000_state::scsi_r(offs_t offset)
+{
+	int reg = offset & 0x1f;
+	switch (reg)
+	{
+	case 0x00: return (m_scsi[0x00] & 0xe3) | (m_scsi[0x01] ? 0x10 : 0) | (m_scsi[0x02] ? 0x08 : 0);
+	case 0x0b: return 0x00;   // SCSICTL: bus free, no signal asserted
+	case 0x1f: return 0x00;   // REVISION
+	default:   return m_scsi[reg];
+	}
+}
+
+void rs7000_state::scsi_w(offs_t offset, u16 data)
+{
+	int reg = offset & 0x1f;
+	u8 d = data & 0xff;
+	switch (reg)
+	{
+	case 0x00: m_scsi[0x00] &= ~(d & 0xc3); break;   // write 1 to clear GOOD, SABT, DTCMP, ASCMP
+	case 0x01:
+	case 0x02: m_scsi[reg] &= ~d; break;
+	case 0x07: scsi_reset(); break;
+	case 0x11: m_scsi[0x11] = (d & 0x04) ? 0x01 : (m_scsi[0x11] & 0x03); break;   // FCLR empties the FIFO
+	case 0x14:
+		m_scsi[0x14] = d;
+		KLOG(LOG_KERN, "scsi: command %02x (target %d)\n", d, m_scsi[0x0f] & 7);
+		switch (d)
+		{
+		case 0x01: m_scsi[0x00] |= 0x40; break;                              // Abort_SCSI: SABT
+		case 0x09: case 0x0a: case 0x0b: case 0x0d:                         // selections / reselection
+			m_scsi[0x00] |= 0x20;
+			m_scsi_timer->adjust(attotime::from_msec(250));
+			break;
+		case 0x0c: case 0x0e: case 0x0f: break;                             // target mode waits: never selected
+		case 0x04: case 0x05: case 0x07: case 0x08: case 0x11:
+			m_scsi[0x00] |= 0x80; break;                                     // bus control: GOOD
+		default:   m_scsi[0x01] |= 0x08; break;                              // transfers with nobody on the bus: BFREE
+		}
+		break;
+	default:
+		m_scsi[reg] = d;
+		break;
+	}
+}
+
+// SCI channel 0 registers (byte registers at even addresses): SMR, BRR, SCR, TDR, SSR, RDR, SCMR
+u8 rs7000_state::sci_r(offs_t offset)
+{
+	switch (offset)
+	{
+	case 0x0: return m_sci_smr;
+	case 0x2: return m_sci_brr;
+	case 0x4: return m_sci_scr;
+	case 0x6: return m_sci_tdr;
+	case 0x8: return m_sci_ssr;
+	case 0xa: return 0;
+	case 0xc: return m_sci_scmr;
+	}
+	return 0;
+}
+
+void rs7000_state::sci_w(offs_t offset, u8 data)
+{
+	switch (offset)
+	{
+	case 0x0: m_sci_smr = data; break;
+	case 0x2: m_sci_brr = data; break;
+	case 0x4: m_sci_scr = data; break;
+	case 0x6: m_sci_tdr = data; break;
+	case 0xc: m_sci_scmr = data; break;
+	case 0x8:
+	{
+		// flags 7-3 are cleared by writing 0; clearing TDRE starts the transmission, which we finish at once
+		u8 old = m_sci_ssr;
+		m_sci_ssr = (m_sci_ssr & (data | 0x07) & 0xf8) | (m_sci_ssr & 0x06) | (data & 0x01);
+		if ((old & 0x80) && !(m_sci_ssr & 0x80) && (m_sci_scr & 0x20))
+		{
+			console_out(m_sci_tdr);
+			m_sci_ssr |= 0x84;   // TDRE, TEND
+		}
+		break;
+	}
+	}
+}
+
+void rs7000_state::console_out(u8 c)
+{
+	if (c == '\n')
+	{
+		osd_printf_info("console: %s\n", m_cons_line);
+		m_cons_line.clear();
+	}
+	else if (c != '\r')
+		m_cons_line += char(c);
 }
 
 u16 rs7000_state::lcd_r(offs_t offset)
@@ -325,7 +1257,7 @@ void rs7000_state::map(address_map &map)
 	map(0x14000000, 0x1403ffff).rw(FUNC(rs7000_state::cs5_r<0>), FUNC(rs7000_state::cs5_w<0>));   // SWP30B
 	map(0x14040000, 0x1407ffff).rw(FUNC(rs7000_state::cs5_r<1>), FUNC(rs7000_state::cs5_w<1>));   // wave transfer / effects
 	map(0x14080000, 0x14080003).rw(FUNC(rs7000_state::lcd_r), FUNC(rs7000_state::lcd_w));         // SED1335
-	map(0x140c0000, 0x140fffff).rw(FUNC(rs7000_state::cs5_r<3>), FUNC(rs7000_state::cs5_w<3>));   // SCSI
+	map(0x140c0000, 0x140c003f).mirror(0x3ffc0).rw(FUNC(rs7000_state::scsi_r), FUNC(rs7000_state::scsi_w));   // SCSI
 	map(0x14100000, 0x1413ffff).rw(FUNC(rs7000_state::cs5_r<4>), FUNC(rs7000_state::cs5_w<4>));   // LED segments
 	map(0x14140000, 0x1417ffff).rw(FUNC(rs7000_state::cs5_r<5>), FUNC(rs7000_state::cs5_w<5>));   // LED digits/rows
 	map(0x14180000, 0x141bffff).rw(FUNC(rs7000_state::cs5_r<6>), FUNC(rs7000_state::cs5_w<6>));   // switch rows
