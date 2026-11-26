@@ -537,6 +537,19 @@ void rs7000_state::machine_reset()
 	// boot code the kernel leaves for main (0 = normal start; 1 Test Program, 2 Factory Set, 0x0100-0x0A00 Auto-Load)
 	space.write_word(0x0c01003e, 0x0000);
 
+	// Style ROM IC093 (preset phrases) not dumped: every event of a preset phrase reads garbage, the sequencer
+	// asserts "[SEQ] play_event(): Illegal Seq Event! 0xff" on the console for each one and falls seconds behind.
+	// With the option "Preset phrases: empty tracks" the track start (8c0ea2d4) treats every track without a user
+	// phrase as empty: the test "high byte == 0xFE" (mov.w #0xFE,r0 / extu.b r4,r1 / cmp/eq / bt/s) becomes
+	// "high byte != 0xF8" (mov #-8,r0 / exts.b r4,r1 / cmp/eq / bf/s). Only the code copied in RAM is changed.
+	if ((m_config->read() & 0x08) && space.read_word(0x0c0ea304) == 0x9067 && space.read_word(0x0c0ea30c) == 0x614c
+			&& space.read_word(0x0c0ea30e) == 0x3100 && space.read_word(0x0c0ea310) == 0x8d1f)
+	{
+		space.write_word(0x0c0ea304, 0xe0f8);   // mov #-8,r0
+		space.write_word(0x0c0ea30c, 0x614e);   // exts.b r4,r1
+		space.write_word(0x0c0ea310, 0x8f1f);   // bf/s: empty track unless user phrase
+	}
+
 	// exception stubs: general exceptions (VBR+0x100, trapa included), TLB miss (+0x400), interrupts (+0x600).
 	// Each one: mov.l @(lit,pc),r0 ; mov.l r0,@r0 ; rte ; nop ; .long magic+n  (r0 is bank 1 here)
 	auto stub = [&space](u32 at, u32 magic)
@@ -2011,6 +2024,9 @@ static INPUT_PORTS_START( rs7000 )
 	PORT_CONFNAME(0x04, 0x00, "SmartMedia write protect")
 	PORT_CONFSETTING(0x00, DEF_STR(Off))
 	PORT_CONFSETTING(0x04, DEF_STR(On))
+	PORT_CONFNAME(0x08, 0x08, "Preset phrases (style ROM not dumped)")
+	PORT_CONFSETTING(0x00, "Played from the ROM")
+	PORT_CONFSETTING(0x08, "Empty tracks")
 INPUT_PORTS_END
 
 // Flash images rebuilt from the OS 1.22 update file 0532OS_.PGM by scripts/pgm2mame.py

@@ -138,6 +138,16 @@ tecnici in SPEC 5d.
    driver IAC attivo (Configurazione MIDI Audio) o un'interfaccia MIDI. Dopo aver aggiunto `#include` di nuovi
    device, rigenerare il build (`REGENIE=1`) e, se il link fallisce, cancellare `liboptional.a` del sottotarget.
 
+   **Prova con il driver IAC** (2026-11-26, due bus: Bus 1 = uscita della RS7000, Bus 2 = ingresso, per evitare
+   il giro chiuso dato che il firmware ritrasmette il MIDI IN): `scripts/midiprobe.swift` (CoreMIDI, `list`,
+   `listen`, `send`). Clock 47-48/s (117-120 BPM) e active sensing continui a velocita' reale; PLAY/STOP danno
+   FA/FC e poi i reset dei controller (B0-BF 40 00 / 42 00). 96 note inviate su Bus 2 tornano tutte su Bus 1
+   (192 messaggi, nessun errore); in una prova precedente una velocity e' uscita 0x16 invece di 0x64 (1 su 208,
+   non ripetuta). Visti anche buchi di ~0,7 s nel clock lato host (il clock emulato resta a 48/s: MAME rallenta e
+   poi recupera) e, in due prove con caricamento da SmartMedia, nessun clock fino a ~85 s (non riprodotto).
+   Con uno stile caricato e le frasi preset lette dalla ROM mancante il sequencer resta indietro: vedi l'opzione
+   "Preset phrases" al passo 11.
+
 10. **Velocita' con la finestra** (2026-11-26): misure senza limitatore, prima: ~123% senza finestra, ~103% con.
    Il disegno non era la causa (provati backend video accel/bgfx, frameskip, refresh a 30 Hz, accesso diretto alla
    RAM dell'LCD: nessun guadagno; accorciare il timeout SCSI peggiora, perche' l'automounter riscansiona prima).
@@ -172,11 +182,17 @@ tecnici in SPEC 5d.
      112 BPM, sezione A di 8 misure, come `r2a.py`); senza il suo `.R3A` il firmware risponde "Illegal File". SAVE
      PATT scrive BIG_BEAT.R2P (31264 byte) e .R3P: lo stile coincide con quello dell'R2A tranne 4 byte a +0x20 di
      ogni blocco e alcuni campi sparsi; i campioni del .R3P sono a zero perche' la memoria d'onda non e' conservata.
-   - **Limiti**: le frasi preset vengono dalla ROM stili IC093 (manca): con PLAY il sequencer stampa
-     "[SEQ] play_event(): Illegal Seq Event! 0xff" per ogni evento preset (60.000 righe in 13 s) e resta indietro,
-     poi recupera; le frasi utente escono su MIDI OUT A. Riempire la ROM di 0xF2 non basta (le tabelle diventano
-     numeri FCB illegali): serve una ROM stili sintetica con frasi vuote, o il dump. Memoria d'onda (motore "A"
-     0xB40406xx) da conservare per salvare i campioni e, piu' avanti, per il suono.
+   - **Frasi preset senza ROM stili**: le frasi preset vengono dalla ROM IC093 (manca, e MAME non la lascia
+     uniforme). Senza rimedio, con PLAY il sequencer stampa "[SEQ] play_event(): Illegal Seq Event! 0xff" per ogni
+     evento preset (60.000 righe in 13 s), resta indietro e non prende STOP. Riempire la ROM di 0xF2 non basta (le
+     tabelle diventano numeri FCB illegali). Opzione **"Preset phrases (style ROM not dumped)" = "Empty tracks"**
+     (predefinita): nell'avvio di traccia 8c0ea2d4, copiato in RAM, il test "byte alto == 0xFE" diventa "byte alto
+     != 0xF8" (3 parole: `mov #-8,r0`, `exts.b r4,r1`, `bf/s`), quindi ogni traccia senza frase utente e' vuota.
+     Verificato su IAC: nessun errore, START/STOP presi, la frase U001 di 01BIGBT4 (traccia 16) esce a tempo con
+     note e velocity del file (tick 963/2880/7690/13436 a 112 BPM = 1,075/3,214/8,58/15,00 s, misurati
+     1,088/3,216/8,586/14,997). Il cambio di frase durante il play (8c0ea5e4) e i modi Song/Chain non sono toccati.
+   - **Limiti**: memoria d'onda (motore "A" 0xB40406xx) da conservare per salvare i campioni e, piu' avanti, per
+     il suono.
    - Prove automatiche: `scripts/rs7k_seq.lua` (tasti, encoder, schermate, campionamento del PC) con
      `-autoboot_script`. Sulla pagina LOAD i tasti F sono in ordine inverso rispetto al SAVE (OK a destra, F4).
 

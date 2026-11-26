@@ -56,6 +56,8 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   Il driver `ympsr2000.cpp` (SH7709 + SED1335 + SWP30) e' il modello per il nostro driver RS7000.
   `scripts/smartmedia.py crea|ls|estrai|controlla SCHEDA` gestisce la SmartMedia da 32 MB dell'emulatore
   (`MAME/nvram/rs7000/smartmedia`, MAME chiuso); `scripts/rs7k_seq.lua` = prove automatiche (`-autoboot_script`).
+  MIDI su porte vere: `-midiout1 "IAC Driver Bus 1" -midiin "IAC Driver Bus 2"` (IAC attivo con due bus);
+  `swift scripts/midiprobe.swift list|listen PORTA SECONDI|send PORTA [NOTE]` per ascoltare e inviare.
 
 ## File dal gruppo FB (`RS7000FGrp/`, non redistribuire)
 `AUTOLD_1.R2A` e `RS7000 Original CD/AUTOLD_2.R2A`: 56 stili demo con blocco Pattern, section e frasi utente reali
