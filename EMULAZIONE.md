@@ -65,6 +65,32 @@ tecnici in SPEC 5d.
 7. Poi: timer/interrupt (TMU, SCIF con interrupt da collegare all'INTC), LCD SED1335, pannello (porte, 74LV164,
    latch 574), MIDI, SRAM, SWP30 (log registri, poi suono con `vrom`), SmartMedia/SCSI per caricare gli AUTOLD.
 
+6. **Pannello e display, prima parte** (2026-11-26): l'interfaccia del firmware funziona. Lo schermo mostra la
+   pagina principale del modo Pattern; i tasti SONG, PATTERN e UTILITY cambiano modo e pagina come sulla macchina
+   (UTIL "System 1/4": MASTER TUNE, FOOT SWITCH, PATTERN QUANTIZE, MEMORY PROTECT). Fatto:
+   - **Idle con `sleep`**: da circa 1x a 8x il tempo reale (con l'automounter che interroga la SCSI scende a ~1,1x).
+   - **Matrice tasti**: riga one-hot scritta a 0x14180000, colonne lette a 0x18100000, **1 = premuto** (lo stub
+     precedente leggeva 0xFF: per il firmware erano tutti premuti). 88 posizioni come porte MAME con i nomi del
+     firmware; tasti predefiniti: pad 1-8 = 1-8, 9-16 = Q-I, sezioni A-J = A-L e ;, F1-F4, PATTERN/PATT CH/SONG/
+     UTILITY = F5-F8, PLAY = spazio, STOP = Fine, REC = Home, EXIT = Backspace, SHIFT, EDIT/JOB/STORE = F9-F11.
+   - **LED**: uscite MAME `led_XX` (codice = parola*16 + bit, letti dal buffer di refresh 0x8C5068DE) e `digit0-3`
+     (7 segmenti). Correzione al repo esterno: 0x14100000 e' la **selezione della riga** (one-hot, attiva bassa,
+     10 righe) e 0x14140000 sono i **dati** (refresh 8c03c304), non il contrario. Manca ancora un layout grafico.
+   - **Porte MIDI SCIF1/SCIF2** (0x04000140/150, interrupt 0x8A0/0x8E0 e 0x920/0x960): senza l'interrupt di
+     trasmissione il task DETG (priorita' 3) restava in attesa attiva di spazio nel buffer MIDI e bloccava tutti i
+     task sotto di lui, compreso il display. I byte trasmessi sono raccolti (log LOG_MIDI), non ancora su una porta.
+   - **SWP30B, solo quanto serve all'avvio**: registri memorizzati; motore d'accesso alla memoria d'onda "B" (ctrl
+     0x04-0x0B: indirizzo e conteggio in parole da 32 bit, 0x5000 scrittura, 0x9000 lettura a raffica, dato
+     consolidato sulla meta' bassa) con memoria sparsa; contatore libero ctrl 0x19 (0x61E, usato per le pause,
+     44,1 kHz assunti); ctrl 0x41 (0x101E, bit di occupato, letto 0). Il test della memoria campioni scrive a
+     0x1000000/0xF00000 e rilegge 0x1000000/0x1000400. Seconda finestra 0x14040000 (motore "A"): registri
+     memorizzati, trasferimenti completati subito (posizione 0x33C/0x33E letta 0xFFFF). Lo SWP30 di MAME non e'
+     usato: gli manca la lettura 0x9000 e richiede la tabella interna `sin-table.bin`.
+   - **`trapa #29`**: seconda interfaccia di servizio, codici 0x80xx (0x8009 display, 0x8004/05/10/12 Test Program,
+     0x8030/38/39/3A LSM, 0x800C), probabilmente servizi residenti nel kernel; per ora risposta "fatto".
+   - Diagnostica: con `-verbose`, all'uscita lo stato di ogni task (attesa, oggetto, PC, PR) e dei flag.
+   - Prova automatica dei tasti: script Lua con `-autoboot_script` (porte `:ROWn`, campi col nome del tasto).
+
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
   cre_flg -41, wai_flg -46, set_flg -48, cre_sem -49, sig_sem -55, def_int -65, loc_cpu -8, unl_cpu -7, dly_tsk 0xAB,

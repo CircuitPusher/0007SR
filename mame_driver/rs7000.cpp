@@ -38,6 +38,7 @@
 #include <deque>
 #include <list>
 #include <map>
+#include <set>
 #include "screen.h"
 #include "speaker.h"
 
@@ -50,7 +51,9 @@
 
 // kernel and console messages go to stdout (shown with -verbose), so the machine can run without -log:
 // with -log MAME's own SH3 core logs every access to EXPEVT/TRA, i.e. every kernel entry
-#define KLOG_MASK (LOG_KERN)   // add LOG_SVC to trace every service call
+#define LOG_MIDI  (1U << 6)   // MIDI bytes sent on the two SCIF ports
+#define LOG_WAVE  (1U << 7)   // wave memory transfers through the SWP30B
+#define KLOG_MASK (LOG_KERN | LOG_WAVE)   // add LOG_SVC to trace every service call
 #define KLOG(mask, ...) do { if (KLOG_MASK & (mask)) osd_printf_verbose(__VA_ARGS__); } while (0)
 
 
@@ -63,6 +66,9 @@ public:
 		: driver_device(mconfig, type, tag)
 		, m_maincpu(*this, "maincpu")
 		, m_lcdc(*this, "lcdc")
+		, m_rows(*this, "ROW%u", 0U)
+		, m_leds(*this, "led_%02x", 0U)
+		, m_digits(*this, "digit%u", 0U)
 	{ }
 
 	void rs7000(machine_config &config) ATTR_COLD;
@@ -70,6 +76,16 @@ public:
 private:
 	required_device<sh7709_device> m_maincpu;
 	required_device<sed1330_device> m_lcdc;
+	required_ioport_array<11> m_rows;
+	output_finder<0xa1> m_leds;      // LED code = latch * 16 + bit (yamaha-rs7000 led_codes.tsv), 0xA0 = EFFECT
+	output_finder<4> m_digits;       // 7-segment displays (LED codes 0x30-0x67, segments a-g + dot)
+
+	// panel: key matrix and LEDs
+	u16 m_sw_row = 0;
+	emu_timer *m_led_timer = nullptr;
+	void sw_row_w(u16 data) { m_sw_row = data; }
+	u8 sw_in_r();
+	TIMER_CALLBACK_MEMBER(led_update);
 
 	void map(address_map &map) ATTR_COLD;
 	void lcdc_map(address_map &map) ATTR_COLD;
@@ -91,7 +107,7 @@ private:
 	// services (trapa #31), the task switching, and the dispatch of interrupts to the handlers registered by
 	// the OS with def_int. Everything runs in exception context, where the caller's r0-r7 are in bank 0.
 	static constexpr u32 KERN_VBR   = 0x8c000000;  // kernel RAM 0x8C000000-0x8C00FFFF, unused by the OS
-	static constexpr u32 IDLE_PC    = KERN_VBR + 0x800;  // trapa #0x80 ; bra $-2   (no task ready)
+	static constexpr u32 IDLE_PC    = KERN_VBR + 0x800;  // sleep ; trapa #0x80 ; bra (no task ready)
 	static constexpr u32 HRET_PC    = KERN_VBR + 0x820;  // trapa #0x81             (interrupt handler returned)
 	static constexpr u32 TEXIT_PC   = KERN_VBR + 0x840;  // trapa #0x82             (task function returned)
 	static constexpr u32 MAIN_STACK = 0x8c00f000;  // stack of main (the kernel's initial task, ID 1)
@@ -136,11 +152,13 @@ private:
 	bool m_dsp_off = false;          // loc_cpu
 	u32 m_stk_next = STK_BASE;
 	u64 m_svc_count = 0;
+	std::set<u32> m_t29_seen;
 
 	void magic_w(offs_t offset, u32 data);
 	void kernel_svc();
 	void kernel_exit();
 	void kernel_stop(const char *why);
+	void dump_tasks();
 	static const char *svc_name(s32 code);
 
 	// CPU addresses: P1/P2 are folded onto the 29-bit physical space, P4 (0xE0000000-) is the on-chip area
@@ -178,6 +196,34 @@ private:
 	TIMER_CALLBACK_MEMBER(scsi_seltimeout);
 	void scsi_reset();
 	bool scsi_irq() const;
+
+	// SWP30B tone generator register file (0x14000000, 64 slots x 64 registers of 16 bits). Not emulated yet as a
+	// sound chip (MAME's swp30 needs the chip's internal sine table, not available): registers are stored, and the
+	// wave memory access engine (slot registers 0x0E/0x0F of slots 2-5) is emulated for the firmware's protocol:
+	//   0x11C/0x11E address (32-bit words), 0x19C/0x19E count, 0x21C command (0x5000 write, 0x9000 read burst),
+	//   0x21E status, 0x29C/0x29E data (high/low; a write is committed on the low half, a read advances on it).
+	u16 m_tg[0x1000] = {};
+	u32 m_wv_adr = 0, m_wv_size = 0, m_wv_val = 0;
+	u16 m_wv_cmd = 0;
+	std::map<u32, std::vector<u32>> m_wave;   // sparse wave memory, 64K-word pages; mask ROMs not dumped (read 0)
+	u32 wave_rd(u32 a) { auto p = m_wave.find(a >> 16); return p == m_wave.end() ? 0 : p->second[a & 0xffff]; }
+	void wave_wr(u32 a, u32 d) { auto &p = m_wave[a >> 16]; if (p.empty()) p.resize(0x10000); p[a & 0xffff] = d; }
+	u16 tg_r(offs_t offset);
+	void tg_w(offs_t offset, u16 data);
+
+	// Second window of /CS5 (0x14040000): wave/sample transfer engine "A" and effect registers (reference/08-hardware.md
+	// 5.2). Registers are stored; transfers complete at once (the current position 0x33C/0x33E reads past any end).
+	u16 m_asic2[0x400] = {};
+	u16 asic2_r(offs_t offset) { offset &= 0x3ff; return (offset == 0x33c >> 1 || offset == 0x33e >> 1) ? 0xffff : m_asic2[offset]; }
+	void asic2_w(offs_t offset, u16 data) { m_asic2[offset & 0x3ff] = data; }
+
+	// The two MIDI serial ports: SCIF1 (the "IrDA" channel, 0x04000140) and SCIF2 (0x04000150). In MAME the first
+	// one is only a register stub and the second has no interrupts, so both are emulated here. Transmission is
+	// immediate (the FIFO is always empty: TDFE and TEND stay set), reception goes through a FIFO.
+	struct scif_t { u8 smr = 0, brr = 0, scr = 0, ssr = 0x60, fcr = 0; std::deque<u8> rx; std::vector<u8> sent; };
+	scif_t m_scif[2];
+	u8 scif_r(offs_t offset);
+	void scif_w(offs_t offset, u8 data);
 
 	// SCI channel 0: the serial debug console (38400 8N1). Transmit only; lines are printed on stdout.
 	u8 m_sci_smr = 0, m_sci_brr = 0, m_sci_scr = 0, m_sci_tdr = 0, m_sci_ssr = 0x84, m_sci_scmr = 0;
@@ -316,11 +362,17 @@ void rs7000_state::machine_start()
 	space.install_read_handler(0x04000080, 0x0400008f, emu::rw_delegate(*this, FUNC(rs7000_state::ad_data_r)));
 	space.install_readwrite_handler(0x04000090, 0x04000093,
 			emu::rw_delegate(*this, FUNC(rs7000_state::ad_ctrl_r)), emu::rw_delegate(*this, FUNC(rs7000_state::ad_ctrl_w)));
+	// SCIF1 / SCIF2 (MIDI)
+	space.install_readwrite_handler(0x04000140, 0x0400015f,
+			emu::rw_delegate(*this, FUNC(rs7000_state::scif_r)), emu::rw_delegate(*this, FUNC(rs7000_state::scif_w)));
 	// SCI channel 0 (console): MAME only stores the registers
 	space.install_readwrite_handler(0xfffffe80, 0xfffffe8f,
 			emu::rw_delegate(*this, FUNC(rs7000_state::sci_r)), emu::rw_delegate(*this, FUNC(rs7000_state::sci_w)));
 
 	m_scsi_timer = timer_alloc(FUNC(rs7000_state::scsi_seltimeout), this);
+	machine().add_notifier(MACHINE_NOTIFY_EXIT, machine_notify_delegate(&rs7000_state::dump_tasks, this));
+	m_led_timer = timer_alloc(FUNC(rs7000_state::led_update), this);
+	m_led_timer->adjust(attotime::from_hz(50), 0, attotime::from_hz(50));
 
 	save_item(NAME(m_adcsr));
 	save_item(NAME(m_adcr));
@@ -359,7 +411,11 @@ void rs7000_state::machine_reset()
 		space.write_word(p + 2, 0xaffd);          // bra at
 		space.write_word(p + 4, 0x0009);          // nop
 	};
-	loop(IDLE_PC, 0x80);
+	// idle: sleep until an interrupt (the 1 ms TMU0 tick at least), then let the kernel look for a ready task
+	space.write_word((IDLE_PC & 0x1fffffff) + 0, 0x001b);   // sleep
+	space.write_word((IDLE_PC & 0x1fffffff) + 2, 0xc380);   // trapa #0x80
+	space.write_word((IDLE_PC & 0x1fffffff) + 4, 0xaffc);   // bra IDLE_PC
+	space.write_word((IDLE_PC & 0x1fffffff) + 6, 0x0009);   // nop
 	loop(HRET_PC, 0x81);
 	loop(TEXIT_PC, 0x82);
 
@@ -379,6 +435,13 @@ void rs7000_state::machine_reset()
 	m_sci_scr = 0;
 	m_cons_line.clear();
 	scsi_reset();
+	std::fill(std::begin(m_tg), std::end(m_tg), 0);
+	std::fill(std::begin(m_asic2), std::end(m_asic2), 0);
+	m_wv_adr = m_wv_size = m_wv_val = 0;
+	m_wv_cmd = 0;
+	m_wave.clear();
+	m_scif[0] = scif_t();
+	m_scif[1] = scif_t();
 
 	// main = initial task, ID 1, highest priority: the tasks it starts run only after it exits (ext_tsk)
 	tcb &t = m_tsk[1];
@@ -402,6 +465,28 @@ void rs7000_state::kernel_stop(const char *why)
 			u32(m_maincpu->state_int(SH4_SPC)), u32(m_maincpu->state_int(SH4_SSR)), m_cur);
 	osd_printf_info("rs7000 kernel: stop (%s) at %08x\n", why, u32(m_maincpu->state_int(SH4_SPC)));
 	m_maincpu->suspend(SUSPEND_REASON_DISABLE, true);
+}
+
+// at exit (with -verbose): where every task is
+void rs7000_state::dump_tasks()
+{
+	static const char *const st[] = { "-", "dormant", "ready", "wait" };
+	static const char *const wt[] = { "", "sleep", "delay", "sem", "flg", "mbx", "mpl" };
+	osd_printf_verbose("kernel: tasks at %s (running %d)\n", now().as_string(3), m_cur);
+	for (int id = 1; id < int(m_tsk.size()); id++)
+	{
+		tcb &t = m_tsk[id];
+		if (t.state == TS_NONE)
+			continue;
+		std::string name;
+		for (int i = 0; i < 8 && t.name; i++) { u8 c = m_maincpu->space(AS_PROGRAM).read_byte(phys(t.name + i)); if (c < 32) break; name += char(c); }
+		osd_printf_verbose("  %2d %-8s pri %2d %-7s %-5s obj %2d ptn %08x  pc %08x pr %08x%s\n", id, name, t.pri, st[t.state],
+				t.state == TS_WAIT ? wt[t.wait] : "", t.wobj, t.wptn, id == m_cur ? u32(m_maincpu->pc()) : t.ctx.pc, id == m_cur ? u32(m_maincpu->state_int(SH4_PR)) : t.ctx.pr,
+				t.susp ? " suspended" : "");
+	}
+	for (int i = 1; i < int(m_flg.size()); i++)
+		if (m_flg[i].exists)
+			osd_printf_verbose("  flag %2d = %08x\n", i, m_flg[i].ptn);
 }
 
 void rs7000_state::save_ctx(sh_ctx &c)
@@ -551,6 +636,10 @@ bool rs7000_state::virtual_int(u32 &intevt, u32 target_sr)
 		{ 0x500, (m_sci_ssr & 0x40) && (m_sci_scr & 0x40) },   // SCI RXI
 		{ 0x520, (m_sci_ssr & 0x80) && (m_sci_scr & 0x80) },   // SCI TXI
 		{ 0x620, scsi_irq() },                                  // IRQ1: SCSI controller
+		{ 0x8a0, (m_scif[0].scr & 0x40) && !m_scif[0].rx.empty() },   // SCIF1 RXI
+		{ 0x8e0, (m_scif[0].scr & 0x80) != 0 },                       // SCIF1 TXI (FIFO always empty)
+		{ 0x920, (m_scif[1].scr & 0x40) && !m_scif[1].rx.empty() },   // SCIF2 RXI
+		{ 0x960, (m_scif[1].scr & 0x80) != 0 },                       // SCIF2 TXI
 	};
 	for (auto &s : src)
 		if (s.active && m_inth.count(s.code) && int_level(s.code) > mask)
@@ -601,6 +690,17 @@ void rs7000_state::magic_w(offs_t offset, u32 data)
 		switch (tra)
 		{
 		case 0x1f: kernel_svc(); break;
+		case 0x1d:          // second service interface (codes 0x80xx in r0): probably kernel-resident services,
+		{                   // not identified yet. Answer "done": first word of the r4 buffer = 0, r0 = 0
+			u32 code = m_maincpu->state_int(SH4_R0_BK0) & 0xffff;
+			if (m_t29_seen.insert(code).second)
+				KLOG(LOG_KERN, "kernel: trapa #29 code %04x r4=%08x r5=%08x r6=%08x from %08x (first use)\n", code,
+						u32(m_maincpu->state_int(SH4_R4_BK0)), u32(m_maincpu->state_int(SH4_R5_BK0)),
+						u32(m_maincpu->state_int(SH4_R6_BK0)), u32(m_maincpu->state_int(SH4_SPC)));
+			wr16(m_maincpu->state_int(SH4_R4_BK0), 0);
+			set_ret(E_OK);
+			break;
+		}
 		case 0x1a: break;   // system tick from the OS's TMU0 handler: time comes from the emulated clock
 		case 0x80: break;   // idle
 		case 0x81:          // interrupt handler returned
@@ -1177,6 +1277,112 @@ void rs7000_state::scsi_w(offs_t offset, u16 data)
 	}
 }
 
+u16 rs7000_state::tg_r(offs_t offset)
+{
+	offset &= 0xfff;
+	switch (offset)
+	{
+	case 0x101e >> 1:  // control register 0x41 (SWP30B only): busy bits of operations in progress (8c191360)
+		return 0;
+	case 0x61e >> 1:   // control register 0x19: free-running counter used for delays (8c183b2a); 44.1 kHz assumed
+		return u16(m_maincpu->local_time().as_ticks(44100));
+	case 0x21e >> 1:   // status: 0 while a write burst is in progress, low byte != 0 when read data is ready
+		if (m_wv_cmd == 0x9000)
+			return m_wv_size ? 0x00ff : 0xffff;
+		return m_wv_size ? 0x0000 : 0xffff;
+	case 0x29c >> 1:
+		if (m_wv_cmd == 0x9000 && !machine().side_effects_disabled())
+			m_wv_val = wave_rd(m_wv_adr);
+		return m_wv_val >> 16;
+	case 0x29e >> 1:
+		if (m_wv_cmd == 0x9000 && m_wv_size && !machine().side_effects_disabled())
+		{
+			m_wv_adr = (m_wv_adr + 1) & 0x1ffffff;
+			m_wv_size--;
+		}
+		return m_wv_val & 0xffff;
+	}
+	return m_tg[offset];
+}
+
+void rs7000_state::tg_w(offs_t offset, u16 data)
+{
+	offset &= 0xfff;
+	m_tg[offset] = data;
+	switch (offset)
+	{
+	case 0x11c >> 1: m_wv_adr = (m_wv_adr & 0x0000ffff) | (u32(data) << 16); break;
+	case 0x11e >> 1: m_wv_adr = (m_wv_adr & 0xffff0000) | data; break;
+	case 0x19c >> 1: m_wv_size = (m_wv_size & 0x0000ffff) | (u32(data) << 16); break;
+	case 0x19e >> 1: m_wv_size = (m_wv_size & 0xffff0000) | data; break;
+	case 0x21c >> 1:
+		m_wv_cmd = data;
+		if (data)
+			KLOG(LOG_WAVE, "wave: %s adr %07x words %x\n", data == 0x5000 ? "write" : data == 0x9000 ? "read " : "cmd? ",
+					m_wv_adr, m_wv_size);
+		break;
+	case 0x29c >> 1: m_wv_val = (m_wv_val & 0x0000ffff) | (u32(data) << 16); break;
+	case 0x29e >> 1:
+		m_wv_val = (m_wv_val & 0xffff0000) | data;
+		if (m_wv_cmd == 0x5000 && m_wv_size)
+		{
+			wave_wr(m_wv_adr, m_wv_val);
+			m_wv_adr = (m_wv_adr + 1) & 0x1ffffff;
+			m_wv_size--;
+		}
+		break;
+	}
+}
+
+// SCIF registers, per channel: SMR +0, BRR +2, SCR +4, FTDR +6, SSR +8 (16 bit), FRDR +A, FCR +C, FDR +E (16 bit)
+u8 rs7000_state::scif_r(offs_t offset)
+{
+	scif_t &c = m_scif[(offset >> 4) & 1];
+	switch (offset & 0xf)
+	{
+	case 0x0: return c.smr;
+	case 0x2: return c.brr;
+	case 0x4: return c.scr;
+	case 0x9: return c.ssr | (c.rx.empty() ? 0 : 0x03);   // RDF, DR
+	case 0xa:
+	{
+		if (c.rx.empty())
+			return 0;
+		u8 d = c.rx.front();
+		if (!machine().side_effects_disabled())
+			c.rx.pop_front();
+		return d;
+	}
+	case 0xc: return c.fcr;
+	case 0xf: return std::min<size_t>(c.rx.size(), 16);   // receive count (transmit count is always 0)
+	}
+	return 0;
+}
+
+void rs7000_state::scif_w(offs_t offset, u8 data)
+{
+	int ch = (offset >> 4) & 1;
+	scif_t &c = m_scif[ch];
+	switch (offset & 0xf)
+	{
+	case 0x0: c.smr = data; break;
+	case 0x2: c.brr = data; break;
+	case 0x4: c.scr = data; break;
+	case 0x6:
+		if (c.scr & 0x20)
+		{
+			c.sent.push_back(data);
+			KLOG(LOG_MIDI, "midi out %d: %02x\n", ch + 1, data);
+		}
+		break;
+	case 0x9: c.ssr = (c.ssr & data) | 0x60; break;   // flags cleared by writing 0; TEND/TDFE come back at once
+	case 0xc:
+		c.fcr = data;
+		if (data & 0x02) c.rx.clear();   // RFRST
+		break;
+	}
+}
+
 // SCI channel 0 registers (byte registers at even addresses): SMR, BRR, SCR, TDR, SSR, RDR, SCMR
 u8 rs7000_state::sci_r(offs_t offset)
 {
@@ -1228,6 +1434,30 @@ void rs7000_state::console_out(u8 c)
 		m_cons_line += char(c);
 }
 
+u8 rs7000_state::sw_in_r()
+{
+	u8 data = 0;
+	for (int r = 0; r < 11; r++)
+		if (BIT(m_sw_row, r))
+			data |= m_rows[r]->read();
+	return data;
+}
+
+// LED state from the firmware's refresh buffer: 10 words at 0x8C5068DE, LED code = word * 16 + bit
+TIMER_CALLBACK_MEMBER(rs7000_state::led_update)
+{
+	address_space &space = m_maincpu->space(AS_PROGRAM);
+	for (int w = 0; w < 10; w++)
+	{
+		u16 v = space.read_word(0x0c5068de + w * 2);
+		for (int b = 0; b < 16; b++)
+			m_leds[w * 16 + b] = BIT(v, b);
+		if (w >= 3 && w <= 6)
+			m_digits[w - 3] = v & 0xff;   // segments a..g, dot
+	}
+	m_leds[0xa0] = BIT(space.read_byte(0x04000124), 5);   // EFFECT LED on PCDR bit 5
+}
+
 u16 rs7000_state::lcd_r(offs_t offset)
 {
 	u8 v = offset ? m_lcdc->data_r() : m_lcdc->status_r();
@@ -1254,13 +1484,15 @@ void rs7000_state::map(address_map &map)
 	map(0x10000000, 0x1003ffff).rw(FUNC(rs7000_state::cs4_r), FUNC(rs7000_state::cs4_w));
 
 	// /CS5: eight 256 KB slots, 16-bit
-	map(0x14000000, 0x1403ffff).rw(FUNC(rs7000_state::cs5_r<0>), FUNC(rs7000_state::cs5_w<0>));   // SWP30B
-	map(0x14040000, 0x1407ffff).rw(FUNC(rs7000_state::cs5_r<1>), FUNC(rs7000_state::cs5_w<1>));   // wave transfer / effects
+	map(0x14000000, 0x14001fff).mirror(0x3e000).rw(FUNC(rs7000_state::tg_r), FUNC(rs7000_state::tg_w));   // SWP30B
+	map(0x14040000, 0x140407ff).mirror(0x3f800).rw(FUNC(rs7000_state::asic2_r), FUNC(rs7000_state::asic2_w));   // wave transfer / effects
 	map(0x14080000, 0x14080003).rw(FUNC(rs7000_state::lcd_r), FUNC(rs7000_state::lcd_w));         // SED1335
 	map(0x140c0000, 0x140c003f).mirror(0x3ffc0).rw(FUNC(rs7000_state::scsi_r), FUNC(rs7000_state::scsi_w));   // SCSI
-	map(0x14100000, 0x1413ffff).rw(FUNC(rs7000_state::cs5_r<4>), FUNC(rs7000_state::cs5_w<4>));   // LED segments
-	map(0x14140000, 0x1417ffff).rw(FUNC(rs7000_state::cs5_r<5>), FUNC(rs7000_state::cs5_w<5>));   // LED digits/rows
-	map(0x14180000, 0x141bffff).rw(FUNC(rs7000_state::cs5_r<6>), FUNC(rs7000_state::cs5_w<6>));   // switch rows
+	// LEDs: +0 = row select (one-hot, active low, 10 rows), 0x14140000 = data of the row (16 bits). The firmware
+	// multiplexes them from the 1 ms TMU0 handler (8c03c304); we read its refresh buffer instead (led_update)
+	map(0x14100000, 0x1413ffff).nopw();
+	map(0x14140000, 0x1417ffff).nopw();
+	map(0x14180000, 0x14180001).mirror(0x3fffe).w(FUNC(rs7000_state::sw_row_w));                  // key matrix row (one-hot)
 	map(0x141c0000, 0x141fffff).rw(FUNC(rs7000_state::cs5_r<7>), FUNC(rs7000_state::cs5_w<7>));   // SCSI PDMA
 
 	// /CS6: eight 256 KB slots, 8-bit
@@ -1268,7 +1500,7 @@ void rs7000_state::map(address_map &map)
 	map(0x18040000, 0x1807ffff).rw(FUNC(rs7000_state::cs6_r<1>), FUNC(rs7000_state::cs6_w<1>));
 	map(0x18080000, 0x180bffff).rw(FUNC(rs7000_state::cs6_r<2>), FUNC(rs7000_state::cs6_w<2>));    // SmartMedia data
 	map(0x180c0000, 0x180fffff).rw(FUNC(rs7000_state::cs6_r<3>), FUNC(rs7000_state::cs6_w<3>));    // SmartMedia control
-	map(0x18100000, 0x1813ffff).rw(FUNC(rs7000_state::cs6_r<4>), FUNC(rs7000_state::cs6_w<4>));    // switch columns
+	map(0x18100000, 0x18100000).mirror(0x3ffff).r(FUNC(rs7000_state::sw_in_r));                    // key matrix columns
 	map(0x18140000, 0x1817ffff).rw(FUNC(rs7000_state::cs6_r<5>), FUNC(rs7000_state::cs6_w<5>));    // AIEB expansion
 	map(0x18180000, 0x181bffff).rw(FUNC(rs7000_state::cs6_r<6>), FUNC(rs7000_state::cs6_w<6>));
 	map(0x181c0000, 0x181fffff).rw(FUNC(rs7000_state::cs6_r<7>), FUNC(rs7000_state::cs6_w<7>));
@@ -1314,6 +1546,107 @@ void rs7000_state::rs7000(machine_config &config)
 }
 
 static INPUT_PORTS_START( rs7000 )
+	// key matrix: row = code / 8 (selected by a one-hot word at 0x14180000), column = bit (read at 0x18100000,
+	// 1 = pressed). Names and codes: yamaha-rs7000 data/switch_codes.tsv. All keys can be reassigned (Tab menu).
+	PORT_START("ROW0")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("KEY-BRD")   // 00
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("ARPEGG")   // 01
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TRANSPS")   // 02
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("MUTE")   // 03
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TR SEL")   // 04
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("A") PORT_CODE(KEYCODE_A)   // 05
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("B") PORT_CODE(KEYCODE_S)   // 06
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("C") PORT_CODE(KEYCODE_D)   // 07
+	PORT_START("ROW1")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("1") PORT_CODE(KEYCODE_1)   // 08
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("2") PORT_CODE(KEYCODE_2)   // 09
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("3") PORT_CODE(KEYCODE_3)   // 0a
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("4") PORT_CODE(KEYCODE_4)   // 0b
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("5") PORT_CODE(KEYCODE_5)   // 0c
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("6") PORT_CODE(KEYCODE_6)   // 0d
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("7") PORT_CODE(KEYCODE_7)   // 0e
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("8") PORT_CODE(KEYCODE_8)   // 0f
+	PORT_START("ROW2")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("9") PORT_CODE(KEYCODE_Q)   // 10
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("10") PORT_CODE(KEYCODE_W)   // 11
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("11") PORT_CODE(KEYCODE_E)   // 12
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("12") PORT_CODE(KEYCODE_R)   // 13
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("13") PORT_CODE(KEYCODE_T)   // 14
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("14") PORT_CODE(KEYCODE_Y)   // 15
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("15") PORT_CODE(KEYCODE_U)   // 16
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("16") PORT_CODE(KEYCODE_I)   // 17
+	PORT_START("ROW3")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D") PORT_CODE(KEYCODE_F)   // 18
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("E") PORT_CODE(KEYCODE_G)   // 19
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F") PORT_CODE(KEYCODE_H)   // 1a
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("G") PORT_CODE(KEYCODE_J)   // 1b
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("H") PORT_CODE(KEYCODE_K)   // 1c
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("I") PORT_CODE(KEYCODE_L)   // 1d
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("J") PORT_CODE(KEYCODE_COLON)   // 1e
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TAP")   // 1f
+	PORT_START("ROW4")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("<MEM>3")   // 20
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("<MEM>4")   // 21
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("<MEM>5")   // 22
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("EXIT") PORT_CODE(KEYCODE_BACKSPACE)   // 23
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SAVE")   // 24
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("LOAD")   // 25
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("JOB") PORT_CODE(KEYCODE_F10)   // 26
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("EDIT") PORT_CODE(KEYCODE_F9)   // 27
+	PORT_START("ROW5")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("STORE") PORT_CODE(KEYCODE_F11)   // 28
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SCENE")   // 29
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("<MEM>1")   // 2a
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("<MEM>2")   // 2b
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("VOICE E")   // 2c
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("EFFECT")   // 2d
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SETUP")   // 2e
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("MASTER")   // 2f
+	PORT_START("ROW6")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("OCT DWN") PORT_CODE(KEYCODE_MINUS)   // 30
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("OCT UP") PORT_CODE(KEYCODE_EQUALS)   // 31
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_UNUSED)   // 32: scanned, no switch
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_UNUSED)   // 33: scanned, no switch
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("GROOVE")   // 34
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("PLAY FX")   // 35
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("MIDI DL")   // 36
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("MIXER")   // 37
+	PORT_START("ROW7")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F1") PORT_CODE(KEYCODE_F1)   // 38
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F2") PORT_CODE(KEYCODE_F2)   // 39
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F3") PORT_CODE(KEYCODE_F3)   // 3a
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F4") PORT_CODE(KEYCODE_F4)   // 3b
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("PATTERN") PORT_CODE(KEYCODE_F5)   // 3c
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("PATT CH") PORT_CODE(KEYCODE_F6)   // 3d
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SONG") PORT_CODE(KEYCODE_F7)   // 3e
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("UTILITY") PORT_CODE(KEYCODE_F8)   // 3f
+	PORT_START("ROW8")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SHIFT") PORT_CODE(KEYCODE_LSHIFT)   // 40
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("REC") PORT_CODE(KEYCODE_HOME)   // 41
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("<") PORT_CODE(KEYCODE_INSERT)   // 42
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("STOP") PORT_CODE(KEYCODE_END)   // 43
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("PLAY") PORT_CODE(KEYCODE_SPACE)   // 44
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("<<") PORT_CODE(KEYCODE_PGUP)   // 45
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME(">>") PORT_CODE(KEYCODE_PGDN)   // 46
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)   // 47: scanned, no switch
+	PORT_START("ROW9")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("ISOLAT")   // 48
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D-FILTR")   // 49
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("CTRL DL")   // 4a
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("MULTI C")   // 4b
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("RING MD")   // 4c
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("V-DIST")   // 4d
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("LO-FI")   // 4e
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SLICE")   // 4f
+	PORT_START("ROW10")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("PORT TP")   // 50
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("WAVE")   // 51
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("<A/F/P>")   // 52
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SELECT")   // 53
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("LOOP RM")   // 54
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SAMP ED")   // 55
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("STANDBY")   // 56
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TYPE")   // 57
 INPUT_PORTS_END
 
 // Flash images rebuilt from the OS 1.22 update file 0532OS_.PGM by scripts/pgm2mame.py
