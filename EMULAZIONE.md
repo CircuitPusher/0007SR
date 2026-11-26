@@ -148,6 +148,38 @@ tecnici in SPEC 5d.
    finestra**; servizi del kernel da ~270.000 a ~4.600 al secondo. Diagnostica nuova con `-verbose`: frequenza del
    MIDI clock in uscita ogni 2 secondi.
 
+11. **SmartMedia, caricamento e salvataggio** (2026-11-26): il firmware monta una scheda, elenca i file, carica
+   stili `.R2A` con i campioni `.R3A` e salva `.R2P`/`.R3P`.
+   - **Hardware** (driver 8c122a38-8c130b90, task SMD): dati 0xB8080000; latch di controllo 0xB80C0000 in sola
+     scrittura (bit 0 scheda selezionata, 2 ALE, 3 CLE, 5 alimentazione; il bit 4 viene azzerato prima
+     dell'accensione); su PCDR bit 1 = scrivibile (0 = bollino di protezione; 8c130ec0 lo legge 8 volte a 50 ms),
+     bit 2 = occupato, bit 3 = scheda inserita. La scheda e' una NAND da 32 MB (ID EC 75, pagine 512+16, 32 pagine
+     per blocco, `SAMSUNG_K9F5608U0B` di MAME) tenuta come NVRAM in `MAME/nvram/rs7000/smartmedia`. Opzioni
+     "SmartMedia card" e "SmartMedia write protect" in Machine Configuration.
+   - **Formato** come da SSFDC, verificato sul firmware: firma CIS di 10 byte (`0x803942dc`), ECC Toshiba (tabella
+     `0x803941dc` identica a quella calcolata, routine 8c12f954; prima meta' di pagina nei byte 14/13/15 dello spare,
+     seconda nei 9/8/10), numero di blocco logico nei byte 6-7 e 11-12 con parita' pari, zone da 1024/1000 blocchi;
+     spazio logico CHS 500/8/16 (8c123060), MBR, FAT12 dal settore 35. All'inserimento il firmware legge ID e
+     spare dei 1023 blocchi della zona 0, poi MBR, settore di avvio, FAT e root.
+   - **`scripts/smartmedia.py`**: `crea` (immagine con i file nella root), `ls`, `estrai`, `controlla` (ECC,
+     indirizzi, mappa). Le pagine scritte dal firmware passano il controllo: ECC e indirizzi coincidono.
+   - **Memoria campioni**: il caricatore (8c1859d4) scrive parole su 0xB404061C/E e attende lo stato 0xB40407FE
+     (bit 13/9 FIFO piena, bit 12/8 trasferimento finito): il driver risponde 0x1100. Il salvataggio rilegge la
+     memoria d'onda con il **DMAC** (canale 0, CHCR 0x4448, sorgente 0xB404063C) e aspetta l'interrupt DEI0: il DMAC
+     di MAME copia, ma il suo INTC per SH3 non da' priorita' a DEI (IPRE ignorato), quindi DEI0-3 sono sorgenti
+     virtuali del driver (CHCR IE e TE).
+   - **Verificato**: pagina LOAD (tipo ALL) elenca i file; 01BIGBT4.R2A + .R3A si carica ("BIG BEAT 4 audio",
+     112 BPM, sezione A di 8 misure, come `r2a.py`); senza il suo `.R3A` il firmware risponde "Illegal File". SAVE
+     PATT scrive BIG_BEAT.R2P (31264 byte) e .R3P: lo stile coincide con quello dell'R2A tranne 4 byte a +0x20 di
+     ogni blocco e alcuni campi sparsi; i campioni del .R3P sono a zero perche' la memoria d'onda non e' conservata.
+   - **Limiti**: le frasi preset vengono dalla ROM stili IC093 (manca): con PLAY il sequencer stampa
+     "[SEQ] play_event(): Illegal Seq Event! 0xff" per ogni evento preset (60.000 righe in 13 s) e resta indietro,
+     poi recupera; le frasi utente escono su MIDI OUT A. Riempire la ROM di 0xF2 non basta (le tabelle diventano
+     numeri FCB illegali): serve una ROM stili sintetica con frasi vuote, o il dump. Memoria d'onda (motore "A"
+     0xB40406xx) da conservare per salvare i campioni e, piu' avanti, per il suono.
+   - Prove automatiche: `scripts/rs7k_seq.lua` (tasti, encoder, schermate, campionamento del PC) con
+     `-autoboot_script`. Sulla pagina LOAD i tasti F sono in ordine inverso rispetto al SAVE (OK a destra, F4).
+
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
   cre_flg -41, wai_flg -46, set_flg -48, cre_sem -49, sig_sem -55, def_int -65, loc_cpu -8, unl_cpu -7, dly_tsk 0xAB,

@@ -248,6 +248,8 @@ private:
 	// CPU addresses: P1/P2 are folded onto the 29-bit physical space, P4 (0xE0000000-) is the on-chip area
 	static u32 phys(u32 a) { return a >= 0xe0000000 ? a : (a & 0x1fffffff); }
 	u32 rd32(u32 a) { return m_maincpu->space(AS_PROGRAM).read_dword(phys(a)); }
+	// DMAC channel ch has ended with its interrupt enabled (CHCR IE and TE): DEI, level-triggered
+	bool dma_end(int ch) { return (m_maincpu->space(AS_PROGRAM).read_dword(0x0400002c + ch * 0x10) & 6) == 6; }
 	u16 rd16(u32 a) { return m_maincpu->space(AS_PROGRAM).read_word(phys(a)); }
 	void wr32(u32 a, u32 d) { m_maincpu->space(AS_PROGRAM).write_dword(phys(a), d); }
 	void wr16(u32 a, u16 d) { m_maincpu->space(AS_PROGRAM).write_word(phys(a), d); }
@@ -834,6 +836,10 @@ bool rs7000_state::virtual_int(u32 &intevt, u32 target_sr)
 		{ 0x500, (m_sci_ssr & 0x40) && (m_sci_scr & 0x40) },   // SCI RXI
 		{ 0x520, (m_sci_ssr & 0x80) && (m_sci_scr & 0x80) },   // SCI TXI
 		{ 0x620, scsi_irq() },                                  // IRQ1: SCSI controller
+		{ 0x800, dma_end(0) },                                  // DEI0-3: MAME's DMAC does the transfers, but its
+		{ 0x820, dma_end(1) },                                  // SH3 INTC never gives these a priority (IPRE)
+		{ 0x840, dma_end(2) },
+		{ 0x860, dma_end(3) },
 		{ 0x8a0, (m_scif[0].scr & 0x40) && !m_scif[0].rx.empty() },   // SCIF1 RXI
 		{ 0x8e0, (m_scif[0].scr & 0x80) != 0 },                       // SCIF1 TXI (FIFO always empty)
 		{ 0x920, (m_scif[1].scr & 0x40) && !m_scif[1].rx.empty() },   // SCIF2 RXI
