@@ -29,6 +29,7 @@
 
 #include "emu.h"
 
+#include "bus/midi/midi.h"
 #include "cpu/sh/sh4.h"
 #include "machine/nvram.h"
 #include "video/sed1330.h"
@@ -67,6 +68,8 @@ public:
 		: driver_device(mconfig, type, tag)
 		, m_maincpu(*this, "maincpu")
 		, m_lcdc(*this, "lcdc")
+		, m_mdin(*this, "mdin")
+		, m_mdout(*this, "mdout%c", 'a')
 		, m_rows(*this, "ROW%u", 0U)
 		, m_leds(*this, "led_%02x", 0U)
 		, m_digits(*this, "digit%u", 0U)
@@ -78,7 +81,22 @@ public:
 private:
 	required_device<sh7709_device> m_maincpu;
 	required_device<sed1330_device> m_lcdc;
+	required_device<midi_port_device> m_mdin;
+	required_device_array<midi_port_device, 2> m_mdout;
 	required_ioport_array<11> m_rows;
+
+	// MIDI lines at 31250 baud (8N1): MAME's MIDI ports work bit by bit, the SCIF models byte by byte.
+	// MIDI IN -> SCIF1 receive; SCIF1 transmit -> MIDI OUT A; SCIF2 transmit -> MIDI OUT B.
+	emu_timer *m_rx_timer = nullptr;
+	int m_rx_bit = -1;       // -1 idle, 0-7 data bits, 8 stop bit
+	u8 m_rx_shift = 0;
+	int m_rx_level = 1;
+	void midi_rx_w(int state);
+	TIMER_CALLBACK_MEMBER(midi_rx_tick);
+	struct mtx_t { std::deque<u8> q; int bit = -1; u8 cur = 0; emu_timer *timer = nullptr; };
+	mtx_t m_mtx[2];
+	void midi_tx_byte(int port, u8 data);
+	TIMER_CALLBACK_MEMBER(midi_tx_tick);
 	output_finder<0xa1> m_leds;      // LED code = latch * 16 + bit (yamaha-rs7000 led_codes.tsv), 0xA0 = EFFECT
 	output_finder<4> m_digits;       // 7-segment displays (LED codes 0x30-0x67, segments a-g + dot)
 	output_finder<32> m_knobout;     // knob positions, for the layout
@@ -264,7 +282,7 @@ private:
 	// The two MIDI serial ports: SCIF1 (the "IrDA" channel, 0x04000140) and SCIF2 (0x04000150). In MAME the first
 	// one is only a register stub and the second has no interrupts, so both are emulated here. Transmission is
 	// immediate (the FIFO is always empty: TDFE and TEND stay set), reception goes through a FIFO.
-	struct scif_t { u8 smr = 0, brr = 0, scr = 0, ssr = 0x60, fcr = 0; std::deque<u8> rx; std::vector<u8> sent; };
+	struct scif_t { u8 smr = 0, brr = 0, scr = 0, ssr = 0x60, fcr = 0; std::deque<u8> rx; };
 	scif_t m_scif[2];
 	u8 scif_r(offs_t offset);
 	void scif_w(offs_t offset, u8 data);
@@ -424,6 +442,9 @@ void rs7000_state::machine_start()
 			emu::rw_delegate(*this, FUNC(rs7000_state::sci_r)), emu::rw_delegate(*this, FUNC(rs7000_state::sci_w)));
 
 	m_scsi_timer = timer_alloc(FUNC(rs7000_state::scsi_seltimeout), this);
+	m_rx_timer = timer_alloc(FUNC(rs7000_state::midi_rx_tick), this);
+	for (int i = 0; i < 2; i++)
+		m_mtx[i].timer = timer_alloc(FUNC(rs7000_state::midi_tx_tick), this);
 	m_stats = machine().options().verbose();
 	machine().add_notifier(MACHINE_NOTIFY_EXIT, machine_notify_delegate(&rs7000_state::dump_tasks, this));
 	m_led_timer = timer_alloc(FUNC(rs7000_state::led_update), this);
@@ -498,6 +519,15 @@ void rs7000_state::machine_reset()
 	m_wave.clear();
 	m_scif[0] = scif_t();
 	m_scif[1] = scif_t();
+	m_rx_bit = -1;
+	m_rx_timer->adjust(attotime::never);
+	for (int i = 0; i < 2; i++)
+	{
+		m_mtx[i].q.clear();
+		m_mtx[i].bit = -1;
+		m_mtx[i].timer->adjust(attotime::never, i);
+		m_mdout[i]->write_txd(1);
+	}
 
 	// main = initial task, ID 1, highest priority: the tasks it starts run only after it exits (ext_tsk)
 	tcb &t = m_tsk[1];
@@ -1431,6 +1461,70 @@ void rs7000_state::tg_w(offs_t offset, u16 data)
 	}
 }
 
+// MIDI IN: a start bit (falling edge) arms a timer that samples the middle of each following bit
+void rs7000_state::midi_rx_w(int state)
+{
+	m_rx_level = state;
+	if (m_rx_bit < 0 && !state)
+	{
+		m_rx_bit = 0;
+		m_rx_shift = 0;
+		m_rx_timer->adjust(attotime::from_hz(31250) * 3 / 2, 0, attotime::from_hz(31250));
+	}
+}
+
+TIMER_CALLBACK_MEMBER(rs7000_state::midi_rx_tick)
+{
+	int level = m_rx_level;
+	if (m_rx_bit < 8)
+	{
+		m_rx_shift |= level << m_rx_bit;
+		m_rx_bit++;
+		return;
+	}
+	m_rx_timer->adjust(attotime::never);
+	m_rx_bit = -1;
+	if (level && (m_scif[0].scr & 0x10))   // stop bit ok, receiver enabled
+	{
+		if (m_scif[0].rx.size() < 64)
+			m_scif[0].rx.push_back(m_rx_shift);
+		KLOG(LOG_MIDI, "midi in: %02x\n", m_rx_shift);
+	}
+}
+
+// MIDI OUT A/B: bytes are queued and shifted out LSB first, start bit 0, stop bit 1
+void rs7000_state::midi_tx_byte(int port, u8 data)
+{
+	mtx_t &t = m_mtx[port];
+	t.q.push_back(data);
+	if (t.bit < 0)
+		t.timer->adjust(attotime::zero, port, attotime::from_hz(31250));
+}
+
+TIMER_CALLBACK_MEMBER(rs7000_state::midi_tx_tick)
+{
+	mtx_t &t = m_mtx[param];
+	if (t.bit < 0)
+	{
+		if (t.q.empty())
+		{
+			t.timer->adjust(attotime::never, param);
+			return;
+		}
+		t.cur = t.q.front();
+		t.q.pop_front();
+		t.bit = 0;
+		m_mdout[param]->write_txd(0);   // start bit
+	}
+	else if (t.bit < 8)
+		m_mdout[param]->write_txd(BIT(t.cur, t.bit++));
+	else
+	{
+		m_mdout[param]->write_txd(1);   // stop bit
+		t.bit = -1;
+	}
+}
+
 // SCIF registers, per channel: SMR +0, BRR +2, SCR +4, FTDR +6, SSR +8 (16 bit), FRDR +A, FCR +C, FDR +E (16 bit)
 u8 rs7000_state::scif_r(offs_t offset)
 {
@@ -1468,7 +1562,7 @@ void rs7000_state::scif_w(offs_t offset, u8 data)
 	case 0x6:
 		if (c.scr & 0x20)
 		{
-			c.sent.push_back(data);
+			midi_tx_byte(ch, data);
 			KLOG(LOG_MIDI, "midi out %d: %02x t=%.3f\n", ch + 1, data, now().as_double());
 		}
 		break;
@@ -1685,6 +1779,15 @@ void rs7000_state::rs7000(machine_config &config)
 	m_maincpu->set_addrmap(AS_PROGRAM, &rs7000_state::map);
 
 	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0);
+
+	MIDI_PORT(config, m_mdin);
+	midiin_slot(*m_mdin);
+	m_mdin->rxd_handler().set(FUNC(rs7000_state::midi_rx_w));
+	for (int i = 0; i < 2; i++)
+	{
+		MIDI_PORT(config, m_mdout[i]);
+		midiout_slot(*m_mdout[i]);
+	}
 
 	PALETTE(config, "palette", FUNC(rs7000_state::palette_init), 2);
 

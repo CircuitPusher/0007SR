@@ -129,6 +129,15 @@ tecnici in SPEC 5d.
      (`layout_view::set_wheel_moved_callback`, anche in Lua). L'ingresso mouse di MAME (`-mouse`) non si puo' usare
      perche' cattura il puntatore.
 
+9. **MIDI su porte vere** (2026-11-26): tre porte MAME, `-midiin` (MIDI IN -> SCIF1), `-midiout1` (SCIF1 ->
+   MIDI OUT A), `-midiout2` (SCIF2 -> MIDI OUT B). MAME lavora a bit (31250 baud, 8N1): nel driver un ricevitore
+   (fronte di start, campionamento a meta' bit) e un trasmettitore con coda per porta. `-midiin` accetta anche un
+   file `.mid`/`.syx`; `-midiout` solo porte del sistema (`./rs7k -listmidi`). Verificato con un file `.mid`: le
+   note entrano, il firmware le riceve (interrupt RXI 0x8A0) e le ritrasmette su MIDI OUT A con gli stessi tempi.
+   Il firmware manda sempre MIDI clock e active sensing su OUT A. Per le porte vere sul Mac serve almeno il
+   driver IAC attivo (Configurazione MIDI Audio) o un'interfaccia MIDI. Dopo aver aggiunto `#include` di nuovi
+   device, rigenerare il build (`REGENIE=1`) e, se il link fallisce, cancellare `liboptional.a` del sottotarget.
+
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
   cre_flg -41, wai_flg -46, set_flg -48, cre_sem -49, sig_sem -55, def_int -65, loc_cpu -8, unl_cpu -7, dly_tsk 0xAB,
