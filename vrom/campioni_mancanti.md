@@ -1,0 +1,715 @@
+# Campioni RS7000 senza un file con lo stesso nome nel Samplepack
+
+663 nomi. "sostituto" = suona il campione simile di prima (DRUMCMN); "muto" = nessun suono.
+
+## Muto (136)
+
+### Effetti, synth e altro (55)
+
+- Airsnake
+- CarElgn
+- Cold Stab L
+- DelySFX4
+- DelySFX7
+- EchoShot
+- EerieRes
+- FIngNoiz
+- FX Metal
+- Feet 2
+- Glass Noise L
+- Greeting
+- Hit EP L
+- LFO SFX2
+- LFO SFX3
+- LFO SFX4
+- LFO SFX5
+- LFO SFX6
+- LFO SFX7
+- Machine?
+- Metal Analog
+- Metal Analog H
+- Metal Analog L
+- Metal Noise 1 H
+- Metal Noise 1 L
+- Metal Noise 2
+- Metal Noise 2 H
+- Metal Noise 2 L
+- MetalNz1
+- MetalNz2
+- Rocker
+- SFX Prc1
+- SFX Prc2
+- SFX Prc3
+- SFX Prc4
+- SFX Prc5
+- SFX Prc6
+- SFX Prc7
+- ShortWav
+- Smoky
+- Stab Giant H
+- Stab Hard H
+- Stream
+- SynMetal
+- Synth Click
+- SystmDwn
+- ToneDeaf
+- Trance10
+- Trance11
+- Trance7
+- Trance8
+- Trance9
+- VPercussion
+- Wah Seq1
+- What?
+
+### Reverse (35)
+
+- RevBomb
+- RevHiQ1
+- RevHiQ2
+- RevSyTm1
+- RevSyTm2
+- Reverse FX Metal
+- Reverse Feet 2
+- Reverse Metal Noise 2
+- Reverse Vox Buh!
+- Reverse Vox Go!
+- Reverse Vox Hit
+- Reverse Vox Muh!
+- RvBelTre
+- RvBrstNz
+- RvCarElg
+- RvDoorSI
+- RvGunsht
+- RvMtINz1
+- RvMtINz2
+- RvRebond
+- RvRipper
+- RvSFXGn1
+- RvSFXGn2
+- RvScrDwn
+- RvSyMetl
+- RvSyVibr
+- RvThundr
+- RvVoxGo!
+- RvVoxHit
+- RvVxBuh!
+- RvVxDrm2
+- RvVxMuh!
+- RvVxTah!
+- RvindsTm
+- RvrsLife
+
+### Scratch (29)
+
+- Scratch 1
+- Scratch 3 B
+- Scratch 3 F
+- Scratch 4 B
+- Scratch Spin
+- Scratch Stop 1
+- Scratch Stop 2
+- Scratch Vox 1 B
+- Scratch Vox 1 F
+- Scratch Vox 2 B
+- Scratch Vox 2 F
+- Scratch1
+- ScrchDrA
+- ScrchDrB
+- ScrchDrC
+- ScrchDrD
+- ScrchDrE
+- ScrchDrF
+- ScrchDwn
+- ScrchVxA
+- ScrchVxB
+- ScrchVxC
+- ScrchVxD
+- Scrtch2A
+- Scrtch2B
+- Scrtch2C
+- Scrtch2D
+- Scrtch2E
+- Scrtch2F
+
+### Voci (17)
+
+- Vox Buh!
+- Vox Buh! 1
+- Vox Buh! 2
+- Vox Buh! 3
+- Vox Drum 1
+- Vox Drum 1 H
+- Vox Drum 1 L
+- Vox Drum 2
+- Vox Go!
+- Vox Hit
+- Vox Muh!
+- Vox Pad H
+- Vox Pad L
+- Vox Tah!
+- VoxAhhh!
+- VoxDrum1
+- VoxDrum2
+
+## Sostituto (527)
+
+### Clap (7)
+
+- Hand Clap Acoustic
+- Hand Clap Analog 80
+- Hand Clap Analog 80 Q
+- Hand Clap Analog 80 Short
+- Hand Clap Analog 90
+- Hand Clap Electro
+- Hand Clap RX5
+
+### Grancassa (53)
+
+- BD & Hi-Hat Open
+- BD & Hi-Hat Open H
+- BD & Hi-Hat Open L
+- BD Analog 70
+- BD Analog 70 L
+- BD Analog 80
+- BD Analog 80 H
+- BD Analog 80 Long
+- BD Analog 81
+- BD Analog 82
+- BD Analog 83
+- BD Analog 90
+- BD Analog 91
+- BD Analog 92
+- BD Analog 93
+- BD Analog 94
+- BD Analog Blip 1
+- BD Analog Blip 2
+- BD Analog Distortion 1
+- BD Analog Distortion 2
+- BD Analog Distortion 3
+- BD Analog Distortion 4
+- BD Analog Distortion 5
+- BD Analog Distortion 6
+- BD Analog Power
+- BD Analog Rubber 1
+- BD Analog Rubber 2
+- BD Break Deep
+- BD Break Hard
+- BD Break Heavy
+- BD Break Lo-fi 1
+- BD Break Lo-fi 2
+- BD D&B 1
+- BD D&B 2
+- BD Dry Hard
+- BD Electro
+- BD FX Gate
+- BD Hammer
+- BD Hip Deep
+- BD Human
+- BD Human Deep
+- BD Jungle 1
+- BD Jungle 2
+- BD Jungle 3
+- BD Lo-fi
+- BD Power Gate
+- BD R&B 1
+- BD R&B 2
+- BD RX5 1
+- BD RX5 2
+- BD Room 1
+- BD Room 2
+- BD Room 3
+
+### Hi-hat (58)
+
+- Hi-Hat Closed 90
+- Hi-Hat Closed 90 H
+- Hi-Hat Closed Analog 70
+- Hi-Hat Closed Analog 80
+- Hi-Hat Closed Analog 80 1
+- Hi-Hat Closed Analog 81
+- Hi-Hat Closed Analog 81 1
+- Hi-Hat Closed Analog 81 2
+- Hi-Hat Closed Analog 90
+- Hi-Hat Closed Analog DM
+- Hi-Hat Closed Heavy
+- Hi-Hat Closed Light
+- Hi-Hat Closed Light Brush
+- Hi-Hat Closed Lo-fi
+- Hi-Hat Closed R&B
+- Hi-Hat Closed RX5
+- Hi-Hat Closed Tek
+- Hi-Hat Half RX7
+- Hi-Hat Open 90
+- Hi-Hat Open 90 1
+- Hi-Hat Open 90 2
+- Hi-Hat Open 90 H1
+- Hi-Hat Open 90 H2
+- Hi-Hat Open Analog 70 1
+- Hi-Hat Open Analog 70 2
+- Hi-Hat Open Analog 80
+- Hi-Hat Open Analog 80 1
+- Hi-Hat Open Analog 80 2
+- Hi-Hat Open Analog 81
+- Hi-Hat Open Analog 81 1
+- Hi-Hat Open Analog 81 2
+- Hi-Hat Open Analog 81 3
+- Hi-Hat Open Analog 90
+- Hi-Hat Open Analog DM
+- Hi-Hat Open Analog DM 1
+- Hi-Hat Open Analog DM 2
+- Hi-Hat Open Heavy
+- Hi-Hat Open Heavy Brush
+- Hi-Hat Open Light
+- Hi-Hat Open Light Brush
+- Hi-Hat Open Lo-fi
+- Hi-Hat Open Lo-fi 1
+- Hi-Hat Open Lo-fi 2
+- Hi-Hat Open R&B
+- Hi-Hat Open RX5
+- Hi-Hat Open RX5 1
+- Hi-Hat Open RX5 2
+- Hi-Hat Open SE 1
+- Hi-Hat Open SE 2
+- Hi-Hat Open Synth 1
+- Hi-Hat Open Synth 2
+- Hi-Hat Open Tek
+- Hi-Hat Open Tek 1
+- Hi-Hat Open Tek 2
+- Hi-Hat Pedal Analog 80
+- Hi-Hat Pedal Heavy
+- Hi-Hat Pedal Light
+- Hi-Hat Pedal R&B
+
+### Percussioni (42)
+
+- Agogo RX5 H
+- Agogo RX5 L
+- Bongo RX5 H
+- Bongo RX5 L
+- Brush Slap Soft
+- Brush Swirl
+- Brush Tap Soft
+- Conga Analog 4
+- Conga Analog 5
+- Conga Analog H
+- Conga Analog L
+- Conga Analog M
+- Cowbell Analog 70
+- Cowbell Analog 80
+- Cowbell RX11
+- Djembe Open
+- Finger Cymbal
+- Guiro Analog 70
+- Guiro Analog DM
+- Guiro Analog DM H
+- Guiro Analog DM L
+- Guiro Analog DN
+- IndstTom
+- Kick & Hit
+- Log Drum 1
+- Log Drum 2
+- Log Drum 3
+- Maracas Analog 70
+- Maracas Analog 80
+- NoizClap
+- Shaker 1
+- Shaker 2
+- Shaker 3
+- Shaker RX11
+- Tabla Bend
+- Tabla High
+- Tambourine Low
+- Tambourine RX5
+- Tambourine SFX
+- Triangle Open Short
+- Udu FX
+- Wood Block
+
+### Piatti (28)
+
+- Chinese Cymbal Brush
+- Crash Analog 80
+- Crash Cymbal 3
+- Crash Cymbal 4
+- Crash Cymbal 90
+- Crash Cymbal Heavy
+- Crash Cymbal Heavy 1
+- Crash Cymbal Heavy 2
+- Crash Cymbal Heavy 3
+- Crash Cymbal Heavy Brush
+- Crash Cymbal Light Brush
+- Crash Cymbal Slow Attack
+- Ride Cymbal 90
+- Ride Cymbal Bell
+- Ride Cymbal Cup 1
+- Ride Cymbal Cup 2
+- Ride Cymbal Cup 3
+- Ride Cymbal Cup Brush
+- Ride Cymbal Heavy
+- Ride Cymbal Heavy 1
+- Ride Cymbal Heavy 2
+- Ride Cymbal Heavy Brush
+- Ride Cymbal Heavy Dark
+- Ride Cymbal Light Brush
+- Splash Cymbal 1
+- Splash Cymbal 2
+- Splash Cymbal 3
+- Splash Cymbal 4
+
+### Reverse (163)
+
+- RevPunch
+- Reverse Agogo
+- Reverse BD & Hi-Hat Open
+- Reverse BD Analog 70
+- Reverse BD Analog 81
+- Reverse BD Analog 82
+- Reverse BD Analog 83
+- Reverse BD Analog 90
+- Reverse BD Analog 91
+- Reverse BD Analog 92
+- Reverse BD Analog 93
+- Reverse BD Analog 94
+- Reverse BD Analog Blip 1
+- Reverse BD Analog Blip 2
+- Reverse BD Analog Distortion 1
+- Reverse BD Analog Distortion 2
+- Reverse BD Analog Distortion 3
+- Reverse BD Analog Distortion 4
+- Reverse BD Analog Distortion 6
+- Reverse BD Analog Power
+- Reverse BD Analog Rubber 1
+- Reverse BD Analog Rubber 2
+- Reverse BD Break Deep
+- Reverse BD Break Hard
+- Reverse BD Break Heavy
+- Reverse BD Break Lo-fi 1
+- Reverse BD Break Lo-fi 2
+- Reverse BD D&B 1
+- Reverse BD D&B 2
+- Reverse BD Dry Hard
+- Reverse BD Electro
+- Reverse BD FX Gate
+- Reverse BD Hammer
+- Reverse BD Hip Deep
+- Reverse BD Human
+- Reverse BD Human Deep
+- Reverse BD Jungle 1
+- Reverse BD Jungle 3
+- Reverse BD Lo-fi
+- Reverse BD Power Gate
+- Reverse BD R&B 1
+- Reverse BD R&B 2
+- Reverse BD RX5 1
+- Reverse BD RX5 2
+- Reverse BD Room 1
+- Reverse BD Room 2
+- Reverse BD Room 3
+- Reverse Cowbell Analog 80
+- Reverse Crash Analog 80
+- Reverse Crash Cymbal 90
+- Reverse Crash Cymbal Heavy
+- Reverse Cymbal Loop
+- Reverse Djembe Open
+- Reverse Finger Cymbal
+- Reverse Hand Clap Analog 80
+- Reverse Hand Clap Analog 90
+- Reverse Hand Clap Electro
+- Reverse Hi-Hat Closed 90
+- Reverse Hi-Hat Closed Analog 70
+- Reverse Hi-Hat Closed Heavy
+- Reverse Hi-Hat Closed Light
+- Reverse Hi-Hat Open 90
+- Reverse Hi-Hat Open Analog 70
+- Reverse Hi-Hat Open Analog 8(
+- Reverse Hi-Hat Open Analog 80
+- Reverse Hi-Hat Open Analog 81
+- Reverse Hi-Hat Open Heavy
+- Reverse Hi-Hat Open Light
+- Reverse Hi-Hat Open Lo-fi
+- Reverse Hi-Hat Open RX5
+- Reverse Hi-Hat Open Tek
+- Reverse Hi-Hat Pedal Heavy
+- Reverse Hi-Hat Pedal Light
+- Reverse Log Drum 2
+- Reverse Ride Cymbal 90
+- Reverse Ride Cymbal Heavy
+- Reverse Shaker 1
+- Reverse Shaker 2
+- Reverse Shaker 3
+- Reverse Side Stick Analog 70
+- Reverse Side Stick Analog 80
+- Reverse Side Stick Analog 90
+- Reverse Side Stick Electro
+- Reverse Side Stick FX
+- Reverse Side Stick RX5
+- Reverse Snare Analog 70
+- Reverse Snare Analog 81
+- Reverse Snare Analog 82
+- Reverse Snare Analog 83
+- Reverse Snare Analog 90
+- Reverse Snare Analog 91
+- Reverse Snare Analog 93
+- Reverse Snare Analog 94
+- Reverse Snare Analog 95
+- Reverse Snare Analog DM
+- Reverse Snare Break Lo-fi 3
+- Reverse Snare D&B 1
+- Reverse Snare Dry Rim
+- Reverse Snare FM
+- Reverse Snare FX Gate
+- Reverse Snare Gate 1
+- Reverse Snare Gate 2
+- Reverse Snare Hammer
+- Reverse Snare Hip FX H
+- Reverse Snare Hip FX L
+- Reverse Snare Hip Rim 1
+- Reverse Snare Hip Rim 3
+- Reverse Snare Hip Rim 5
+- Reverse Snare Hip Rim 6
+- Reverse Snare Jungle 1
+- Reverse Snare Jungle 3
+- Reverse Snare Mid Room
+- Reverse Snare Piccolo 1
+- Reverse Snare Piccolo Rim 1
+- Reverse Snare Piccolo Rim 2
+- Reverse Snare R&B 1
+- Reverse Snare RX5 1
+- Reverse Snare Wood
+- Reverse Splash Cymbal 1
+- Reverse Splash Cymbal 2
+- Reverse Splash Cymbal 3
+- Reverse Synth Cymbal
+- Reverse Tabla High
+- Reverse Timbale
+- Reverse Tom Ambience
+- Reverse Tom Ambience 1
+- Reverse Tom Ambience 2
+- Reverse Tom Analog 80
+- Reverse Tom Analog 80 1
+- Reverse Tom Analog 80 2
+- Reverse Tom Analog 80 H
+- Reverse Tom Analog 80 L
+- Reverse Tom Analog 80 Soft 1
+- Reverse Tom Analog 80 Soft 2
+- Reverse Tom Analog 90
+- Reverse Tom Analog 90 1
+- Reverse Tom Analog 90 2
+- Reverse Tom Analog Distort
+- Reverse Tom Analog Distortion
+- Reverse Tom Brush
+- Reverse Tom Dry
+- Reverse Tom Dry 1
+- Reverse Tom Dry 2
+- Reverse Tom Electro
+- Reverse Tom Electro 1
+- Reverse Tom Electro 2
+- Reverse Tom Hard
+- Reverse Tom Human 1
+- Reverse Tom Human 2
+- Reverse Tom Industrial
+- Reverse Tom Industrial 1l
+- Reverse Tom RX5
+- Reverse Tom RX5 1
+- Reverse Tom RX5 2
+- Reverse Tom SFX
+- Reverse Tom SFX 1
+- Reverse Tom SFX 2
+- Reverse Tom Soft
+- Reverse Tom Soft Dark 1
+- Reverse Tom Soft Dark 2
+- Reverse Tom Synth 1 1
+- Reverse Tom Synth 1 2
+- RvVxAhhh
+
+### Rullante (66)
+
+- Snare Ambience
+- Snare Analog 70
+- Snare Analog 70 L
+- Snare Analog 80
+- Snare Analog 81
+- Snare Analog 81 L
+- Snare Analog 82
+- Snare Analog 83
+- Snare Analog 90
+- Snare Analog 91
+- Snare Analog 91 Q
+- Snare Analog 92
+- Snare Analog 93
+- Snare Analog 94
+- Snare Analog 95
+- Snare Analog DM
+- Snare Break Hard
+- Snare Break Lo-fi 1
+- Snare Break Lo-fi 2
+- Snare Break Lo-fi 3
+- Snare Break Rim
+- Snare D&B 1
+- Snare D&B 2
+- Snare D&B 3
+- Snare D&B 4
+- Snare Dry Rim
+- Snare Electro
+- Snare FM
+- Snare FX Gate
+- Snare FX Noise
+- Snare Gate 1
+- Snare Gate 2
+- Snare Gate Cut
+- Snare Hammer
+- Snare Hip FX H
+- Snare Hip FX L
+- Snare Hip Gate
+- Snare Hip Rezo
+- Snare Hip Rim 1
+- Snare Hip Rim 2
+- Snare Hip Rim 3
+- Snare Hip Rim 4
+- Snare Hip Rim 5
+- Snare Hip Rim 6
+- Snare Hip Rim 7
+- Snare Hip Rim 8
+- Snare Hip Rim 9
+- Snare Jungle 1
+- Snare Jungle 2
+- Snare Jungle 3
+- Snare Lo-fi
+- Snare Mid Rim
+- Snare Mid Room
+- Snare Piccolo 1
+- Snare Piccolo Rim 1
+- Snare Piccolo Rim 2
+- Snare R&B 1
+- Snare R&B 2
+- Snare R&B Rim
+- Snare RX5 1
+- Snare RX5 2
+- Snare Roll FX
+- Snare Timber
+- Snare Timber H
+- Snare Timber L
+- Snare Wood
+
+### Scratch (3)
+
+- Scratch BD B
+- Scratch BD F
+- ScratchH
+
+### Side stick (8)
+
+- Side Stick Analog 70
+- Side Stick Analog 80
+- Side Stick Analog 90
+- Side Stick Analog 90 Dark
+- Side Stick Electro
+- Side Stick FM
+- Side Stick FX
+- Side Stick RX5
+
+### Tom (96)
+
+- Tom Ambience 1
+- Tom Ambience 2
+- Tom Ambience 3
+- Tom Ambience 4
+- Tom Ambience 5
+- Tom Ambience 6
+- Tom Analog 80 1
+- Tom Analog 80 2
+- Tom Analog 80 3
+- Tom Analog 80 4
+- Tom Analog 80 5
+- Tom Analog 80 6
+- Tom Analog 80 H
+- Tom Analog 80 H1
+- Tom Analog 80 H2
+- Tom Analog 80 H3
+- Tom Analog 80 L
+- Tom Analog 80 M
+- Tom Analog 80 Soft 1
+- Tom Analog 80 Soft 2
+- Tom Analog 80 Soft 3
+- Tom Analog 80 Soft 4
+- Tom Analog 80 Soft 5
+- Tom Analog 80 Soft 6
+- Tom Analog 81 1
+- Tom Analog 81 2
+- Tom Analog 81 3
+- Tom Analog 81 4
+- Tom Analog 81 5
+- Tom Analog 81 6
+- Tom Analog 90 1
+- Tom Analog 90 2
+- Tom Analog 90 3
+- Tom Analog 90 4
+- Tom Analog 90 5
+- Tom Analog 90 6
+- Tom Dry 1
+- Tom Dry 2
+- Tom Dry 3
+- Tom Dry 4
+- Tom Dry 5
+- Tom Dry 6
+- Tom Electro 1 1
+- Tom Electro 1 3
+- Tom Electro 1 4
+- Tom Electro 12
+- Tom Electro 14
+- Tom Electro 15
+- Tom Electro 16
+- Tom Electro 2 3
+- Tom Electro 2 4
+- Tom Electro 2 6
+- Tom Electro 21
+- Tom Electro 22
+- Tom Electro 25
+- Tom Human
+- Tom Human 1
+- Tom Human 2
+- Tom Human 3
+- Tom Human 4
+- Tom Human 5
+- Tom Human 6
+- Tom Industrial
+- Tom RX5 1
+- Tom RX5 2
+- Tom RX5 3
+- Tom RX5 4
+- Tom RX5 5
+- Tom RX5 6
+- Tom RX52
+- Tom SFX 1
+- Tom SFX 2
+- Tom SFX 3
+- Tom SFX 4
+- Tom SFX 5
+- Tom SFX 6
+- Tom Soft Dark 1
+- Tom Soft Dark 2
+- Tom Soft Dark 3
+- Tom Soft Dark 4
+- Tom Soft Dark 5
+- Tom Soft Dark 6
+- Tom Synth 1 1
+- Tom Synth 1 2
+- Tom Synth 1 3
+- Tom Synth 1 4
+- Tom Synth 1 5
+- Tom Synth 1 6
+- Tom Synth 1 H
+- Tom Synth 1 L
+- Tom Synth 2 1
+- Tom Synth 2 2
+- Tom Synth 2 3
+- Tom Synth 3 1
+- Tom Synth 3 3
+- Tom Synth 32
+
+### Voci (3)
+
+- Vocd Ahh
+- Vox Bell H
+- Vox Bell L

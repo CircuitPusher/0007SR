@@ -1,0 +1,98 @@
+[
+ {
+  "file": "SFX/Audio 01-138.wav",
+  "bank": "63/6",
+  "prog": 1,
+  "name": "Trance1"
+ },
+ {
+  "file": "SFX/nh.wav",
+  "bank": "63/9",
+  "prog": 89,
+  "name": "Zap1"
+ },
+ {
+  "file": "SFX/Copia di Audio 01-43.wav",
+  "bank": "63/6",
+  "prog": 2,
+  "name": "Trance2"
+ },
+ {
+  "file": "SFX/Copia di Audio 01-44.wav",
+  "bank": "63/6",
+  "prog": 3,
+  "name": "Trance3"
+ },
+ {
+  "file": "SFX/Copia di Audio 01-45.wav",
+  "bank": "63/9",
+  "prog": 91,
+  "name": "Zoom"
+ },
+ {
+  "file": "SFX/Copia di Audio 01-46.wav",
+  "bank": "63/9",
+  "prog": 90,
+  "name": "Zap2"
+ },
+ {
+  "file": "SFX/Copia di Audio 01-61.wav",
+  "bank": "63/6",
+  "prog": 17,
+  "name": "FX-NG"
+ },
+ {
+  "file": "SFX/Copia di Audio 01-67.wav",
+  "bank": "63/9",
+  "prog": 55,
+  "name": "BadTrip"
+ },
+ {
+  "file": "SFX/Copia di Audio 01-76.wav",
+  "bank": "63/6",
+  "prog": 4,
+  "name": "Trance4"
+ },
+ {
+  "file": "SFX/Copia di Audio 01-77.wav",
+  "bank": "63/6",
+  "prog": 5,
+  "name": "Trance5"
+ },
+ {
+  "file": "SFX/Copia di Audio 01-82.wav",
+  "bank": "63/6",
+  "prog": 6,
+  "name": "Trance6"
+ },
+ {
+  "file": "PERC/Audio 01-69.wav",
+  "bank": "63/5",
+  "prog": 1,
+  "name": "Kalimba1"
+ },
+ {
+  "file": "PERC/Audio 01-71.wav",
+  "bank": "63/5",
+  "prog": 2,
+  "name": "Kalimba2"
+ },
+ {
+  "file": "PERC/Audio 01-73.wav",
+  "bank": "63/5",
+  "prog": 3,
+  "name": "ThumbPno"
+ },
+ {
+  "file": "PERC/Audio 01-81.wav",
+  "bank": "63/5",
+  "prog": 8,
+  "name": "SteelDr1"
+ },
+ {
+  "file": "PERC/Audio 01-89.wav",
+  "bank": "63/5",
+  "prog": 19,
+  "name": "TibetDrn"
+ }
+]

@@ -47,7 +47,17 @@ Gli autori nella tabella sotto sono invece quelli scritti nei file stessi.
   E-mu Drumulator, Korg, Boss...): diritti dei rispettivi titolari.
 - `vrom/` (creata da `scripts/vrom.py`) contiene WAV estratti da quella libreria, abbinati ai nomi dei kit della
   ROM RS7000 del CSV: **solo uso personale, non redistribuire**.
+- `vrom/Samplepack/` (ignorata da git): pacchetti scaricati. "Yamaha RM1X" e "RM1xDrumKits" (preset DecentSampler,
+  autore non indicato; suoni dello Yamaha RM1x) sono applicati alla virtual ROM da `scripts/vrom_pack.py`.
+  "Yamaha TG500 drum samples" di MartinJanus.com (2013, non redistribuibili): presente, non usato.
 
 - `CPU/sh3comn.cpp`/`.h` (periferiche SH-3, R. Belmont) e `CPU/swp30.cpp`/`.h` (O. Galibert): emulazione Yamaha SWP30/30B dal progetto MAME (https://github.com/mamedev/mame), licenza BSD-3-Clause.
 - `CPU/HD6417709F80B.pdf`: SH7709 Hardware Manual, Hitachi/Renesas: non redistribuire.
 - `MAME/`: sottoinsieme dei sorgenti MAME (file di build, scripts, 3rdparty, src/emu, lib, osd, frontend, devices, mame/yamaha; commit d66c1c7, 2026-11-25), https://github.com/mamedev/mame, licenza GPL-2.0+ nel complesso, BSD-3 per molti file: vedi le intestazioni dei singoli file.
+
+## Freesound
+Suoni CC0 1.0 da https://freesound.org per drum voice senza campione: autori e link in `vrom/freesound_crediti.md`.
+
+## E-mu Planet Phatt e file sparsi
+`vrom/Samplepack/E-mu Planet phatt/` ("Phatt Hits", dalla raccolta locale rhythm-lab.com; suoni E-mu) e `more samples/`
+(autore non indicato): scelte in `vrom/scelte_locali.json`. Solo uso personale, non redistribuire.

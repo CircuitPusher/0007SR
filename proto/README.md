@@ -58,7 +58,11 @@ e' ancora il formato `.R2P` della macchina. Le note dell'arpeggio non vengono re
 **Virtual ROM dei kit** (`../scripts/vrom.py`, se la cartella `../vrom/` esiste): le tracce di batteria (canale
 10, o frase che indica un kit bank 126/127) suonano con campioni veri al posto del sintetizzatore. MIXER > VOICE
 (Knob 3) passa dai suoni sintetici ai 37 kit della ROM ricostruiti (StandKit GM, AnlgKit1, RhBox, Techno...). Le
-voci e gli effetti dei kit (Vox, SFX) non hanno un campione e restano muti. I campioni si caricano al primo clic.
+voci e gli effetti dei kit senza un campione restano muti. I campioni si caricano al primo clic. Con la cartella
+`../vrom/Samplepack/`, `../scripts/vrom_pack.py` (dopo `vrom.py`) sostituisce i suoni che hanno un campione RM1x con
+lo stesso nome (elenco di trovati e mancanti in `../vrom/pack_report.txt`). Applica anche `../vrom/assegnazioni.json` (file di `Samplepack/SFX` e `PERC` assegnati a orecchio con `../vrom/ascolto.html`); Applica infine `../vrom/scelte_freesound.json` (anteprime CC0 cercate con `../scripts/freesound_search.py`, in `freesound_preview/`; serve `afconvert` di macOS);
+Poi `../vrom/scelte_locali.json` (file di `Samplepack/` scelti con `ascolto_phatt.html`);
+la sezione `voices` di `vrom.json` non e' ancora suonata dalla GUI.
 
 **Manopole**: quelle senza funzione nel prototipo (EFFECT SEND, LFO, PITCH, ENV.DEPTH) sono grigie e lo dicono;
 le manopole dati dicono "nessuna funzione in questa pagina" invece di girare a vuoto; i parametri di traccia non

@@ -14,3 +14,6 @@ MAME/
 __pycache__/
 *.pyc
 .claude/settings.local.json
+# Pacchetti di campioni scaricati (di terzi)
+vrom/Samplepack/
+vrom/freesound_preview/
