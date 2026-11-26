@@ -54,7 +54,7 @@
 // with -log MAME's own SH3 core logs every access to EXPEVT/TRA, i.e. every kernel entry
 #define LOG_MIDI  (1U << 6)   // MIDI bytes sent on the two SCIF ports
 #define LOG_WAVE  (1U << 7)   // wave memory transfers through the SWP30B
-#define KLOG_MASK (LOG_KERN | LOG_WAVE)   // add LOG_SVC to trace every service call
+#define KLOG_MASK (LOG_KERN)   // add LOG_MIDI, LOG_WAVE, LOG_SVC (every service call) as needed
 #define KLOG(mask, ...) do { if (KLOG_MASK & (mask)) osd_printf_verbose(__VA_ARGS__); } while (0)
 
 
@@ -70,6 +70,7 @@ public:
 		, m_rows(*this, "ROW%u", 0U)
 		, m_leds(*this, "led_%02x", 0U)
 		, m_digits(*this, "digit%u", 0U)
+		, m_knobout(*this, "knob%u", 0U)
 	{ }
 
 	void rs7000(machine_config &config) ATTR_COLD;
@@ -80,6 +81,7 @@ private:
 	required_ioport_array<11> m_rows;
 	output_finder<0xa1> m_leds;      // LED code = latch * 16 + bit (yamaha-rs7000 led_codes.tsv), 0xA0 = EFFECT
 	output_finder<4> m_digits;       // 7-segment displays (LED codes 0x30-0x67, segments a-g + dot)
+	output_finder<32> m_knobout;     // knob positions, for the layout
 
 	// panel: key matrix and LEDs
 	u16 m_sw_row = 0;
@@ -91,13 +93,43 @@ private:
 	void map(address_map &map) ATTR_COLD;
 	void lcdc_map(address_map &map) ATTR_COLD;
 	void palette_init(palette_device &palette) ATTR_COLD;
+	u32 screen_update(screen_device &screen, bitmap_ind16 &bitmap, const rectangle &cliprect);
 	void machine_start() override ATTR_COLD;
 	void machine_reset() override ATTR_COLD;
 
-	// SH7709 A/D converter (only a register stub in MAME): conversions end at once, values at mid-scale.
-	// Panel sliders/knobs go through it (and an analog multiplexer); real inputs to be added.
+	// SH7709 A/D converter (only a register stub in MAME): conversions end at once. The 22 panel knobs reach it
+	// through four TC74HC4052 multiplexers selected by PCDR bits 7-6: slot = mux * 8 + channel (AN0-AN7), the same
+	// index as the firmware's result buffer 0x8C5046FA. ADCSR CH bit 2 selects the scan group AN0-3 / AN4-7.
+	// Knob of each slot, found in the emulator from the MIDI CC sent (factory Knob Assign) and the LCD:
+	//   ch0: 0 BEAT STRETCH*, 8 CLOCK SHIFT*, 16 SWING*        (* by elimination, to be checked)
+	//   ch1: 1 DRY/VARI (CC94), 9 DELAY/CHO (CC93), 17 REVERB (CC91)
+	//   ch2: 2 TRACK VOLUME (CC7), 10 LFO SPEED (CC76), 18 LFO DEPTH (CC16)
+	//   ch3: 3 ATTACK (CC73), 11 DECAY (CC75), 19 SUSTAIN (CC18)
+	//   ch4: 4 RELEASE (CC72), 12 PITCH BEND, 20 PORTAMENTO TIME (CC5)
+	//   ch5: 5 CUTOFF (CC74), 13 RESONANCE (CC71), 21 ENV. DEPTH (CC19)
+	//   ch6: 6 / 14 / 22 Control Knob 1 / 2 / 3 (master effect), ch7: 7 Control Knob 4. Other slots unused.
 	u8 m_adcsr = 0, m_adcr = 0;
-	u8 ad_data_r(offs_t offset) { return (offset & 2) ? 0x00 : 0x80; }   // ADDRxH = 0x80, ADDRxL = 0x00
+	u8 m_knob[32];
+	// port C data: bits 7-6 knob multiplexer select, bit 5 EFFECT LED, bit 4 DREQ gate, bit 0 input (switch code
+	// 0x59). MAME's stub does not read back what was written, so it is kept here
+	u8 m_pcdr = 0;
+	u8 pcdr_r() { return m_pcdr & 0xfe; }
+	void pcdr_w(u8 data) { m_pcdr = data; }
+	u8 ad_data_r(offs_t offset)
+	{
+		int mux = (m_pcdr >> 6) & 3;
+		int ch = ((m_adcsr & 4) ? 4 : 0) + ((offset >> 2) & 3);
+		return (offset & 2) ? 0x00 : m_knob[mux * 8 + ch];   // ADDRxH = bits 9-2, ADDRxL = bits 1-0 (0)
+	}
+
+	// The four rotary encoders under the LCD (Knob 1-4) on port F (see pfdr_r)
+	s32 m_enc_pending[4] = {};
+	u64 m_pfdr_reads = 0;
+	u8 pfdr_r();
+
+	// Service port for the panel layout script (area 7, MAGIC + 0x10): 32-bit writes, (kind << 24) | (index << 16)
+	// | value: kind 1 = encoder steps (signed 16 bit), kind 2 = knob position (0-255), kind 3 = knob steps.
+	void panel_w(u32 data);
 	u8 ad_ctrl_r(offs_t offset) { return offset ? m_adcr : (m_adcsr | 0x80); }   // ADF = 1: conversion done
 	void ad_ctrl_w(offs_t offset, u8 data) { if (offset) m_adcr = data; else m_adcsr = data & 0x7f; }
 
@@ -163,6 +195,7 @@ private:
 	std::map<u32, u64> m_svc_task, m_svc_pc;
 
 	void magic_w(offs_t offset, u32 data);
+	void magic2_w(offs_t offset, u32 data) { panel_w(data); }
 	void kernel_svc();
 	void kernel_exit();
 	void kernel_stop(const char *why);
@@ -373,6 +406,16 @@ void rs7000_state::machine_start()
 	space.install_read_handler(0x04000080, 0x0400008f, emu::rw_delegate(*this, FUNC(rs7000_state::ad_data_r)));
 	space.install_readwrite_handler(0x04000090, 0x04000093,
 			emu::rw_delegate(*this, FUNC(rs7000_state::ad_ctrl_r)), emu::rw_delegate(*this, FUNC(rs7000_state::ad_ctrl_w)));
+	// port C data (knob multiplexer, EFFECT LED)
+	space.install_readwrite_handler(0x04000124, 0x04000124,
+			emu::rw_delegate(*this, FUNC(rs7000_state::pcdr_r)), emu::rw_delegate(*this, FUNC(rs7000_state::pcdr_w)));
+	save_item(NAME(m_pcdr));
+	// port F data (encoders)
+	space.install_read_handler(0x0400012a, 0x0400012a, emu::rw_delegate(*this, FUNC(rs7000_state::pfdr_r)));
+	std::fill(std::begin(m_knob), std::end(m_knob), 0x80);
+	for (int i = 0; i < 32; i++)
+		m_knobout[i] = 0x80;
+	save_item(NAME(m_knob));
 	// SCIF1 / SCIF2 (MIDI)
 	space.install_readwrite_handler(0x04000140, 0x0400015f,
 			emu::rw_delegate(*this, FUNC(rs7000_state::scif_r)), emu::rw_delegate(*this, FUNC(rs7000_state::scif_w)));
@@ -498,6 +541,8 @@ void rs7000_state::dump_tasks()
 				t.susp ? " suspended" : "");
 	}
 	double secs = now().as_double();
+	osd_printf_verbose("  port F (encoders) reads %.0f/s, pending %d %d %d %d\n", m_pfdr_reads / secs,
+			m_enc_pending[0], m_enc_pending[1], m_enc_pending[2], m_enc_pending[3]);
 	osd_printf_verbose("  kernel entries %.0f/s, services %.0f/s\n", m_entries / secs, m_svc_count / secs);
 	for (auto &c : m_int_count)
 		osd_printf_verbose("  interrupt %03x: %.0f/s, level %d\n", c.first, c.second / secs, int_level(c.first));
@@ -1424,7 +1469,7 @@ void rs7000_state::scif_w(offs_t offset, u8 data)
 		if (c.scr & 0x20)
 		{
 			c.sent.push_back(data);
-			KLOG(LOG_MIDI, "midi out %d: %02x\n", ch + 1, data);
+			KLOG(LOG_MIDI, "midi out %d: %02x t=%.3f\n", ch + 1, data, now().as_double());
 		}
 		break;
 	case 0x9: c.ssr = (c.ssr & data) | 0x60; break;   // flags cleared by writing 0; TEND/TDFE come back at once
@@ -1486,6 +1531,39 @@ void rs7000_state::console_out(u8 c)
 		m_cons_line += char(c);
 }
 
+// The CPLD turns each encoder detent into a latched pulse: PTF bit 7-n = step, bit 3-n = direction (1 = up).
+// The firmware (8c05ad66, 8c05bed2) counts +1/-1 per pulse and then clears the latch with a pulse on PEDR bit 0.
+// One pending step is delivered per read.
+u8 rs7000_state::pfdr_r()
+{
+	if (!machine().side_effects_disabled()) m_pfdr_reads++;
+	u8 data = 0;
+	for (int n = 0; n < 4; n++)
+		if (m_enc_pending[n])
+		{
+			data |= 0x80 >> n;
+			if (m_enc_pending[n] > 0)
+				data |= 0x08 >> n;
+			if (!machine().side_effects_disabled())
+				m_enc_pending[n] += m_enc_pending[n] > 0 ? -1 : 1;
+		}
+	return data;
+}
+
+void rs7000_state::panel_w(u32 data)
+{
+	int kind = data >> 24, index = (data >> 16) & 0xff;
+	s16 value = s16(data & 0xffff);
+	switch (kind)
+	{
+	case 1: if (index < 4) m_enc_pending[index] += value; break;
+	case 2: if (index < 32) m_knob[index] = std::clamp<int>(value, 0, 255); break;
+	case 3: if (index < 32) m_knob[index] = std::clamp<int>(m_knob[index] + value, 0, 255); break;
+	}
+	if ((kind == 2 || kind == 3) && index < 32)
+		m_knobout[index] = m_knob[index];
+}
+
 u8 rs7000_state::sw_in_r()
 {
 	u8 data = 0;
@@ -1507,7 +1585,7 @@ TIMER_CALLBACK_MEMBER(rs7000_state::led_update)
 		if (w >= 3 && w <= 6)
 			m_digits[w - 3] = v & 0xff;   // segments a..g, dot
 	}
-	m_leds[0xa0] = BIT(space.read_byte(0x04000124), 5);   // EFFECT LED on PCDR bit 5
+	m_leds[0xa0] = BIT(m_pcdr, 5);   // EFFECT LED on PCDR bit 5
 }
 
 u16 rs7000_state::lcd_r(offs_t offset)
@@ -1559,6 +1637,30 @@ void rs7000_state::map(address_map &map)
 
 	// area 7: not used by the RS7000; port for the kernel replacement's exception stubs
 	map(MAGIC, MAGIC + 0xf).w(FUNC(rs7000_state::magic_w));
+	map(MAGIC + 0x10, MAGIC + 0x13).w(FUNC(rs7000_state::magic2_w));
+}
+
+// The RS7000 shows two SED1335 layers at once, combined EX-OR (reference/08-hardware.md 4.3): graphics at 0x0000
+// (40 bytes per line, 6 dots per byte) and text at 0x0A00 (40 x 8 cells) drawn from the CG RAM at 0xF000
+// (8 bytes per glyph). MAME's sed1330 renders either graphics or text, not both, so the panel is composed here.
+u32 rs7000_state::screen_update(screen_device &screen, bitmap_ind16 &bitmap, const rectangle &cliprect)
+{
+	address_space &v = m_lcdc->space(0);
+	for (int y = cliprect.min_y; y <= cliprect.max_y && y < 64; y++)
+		for (int col = 0; col < 40; col++)
+		{
+			u8 g = v.read_byte(0x0000 + y * 40 + col);
+			u8 ch = v.read_byte(0x0a00 + (y >> 3) * 40 + col);
+			u8 t = v.read_byte(0xf000 + ch * 8 + (y & 7));
+			u8 d = g ^ t;
+			for (int x = 0; x < 6; x++)
+			{
+				int px = col * 6 + x;
+				if (px >= cliprect.min_x && px <= cliprect.max_x)
+					bitmap.pix(y, px) = BIT(d, 7 - x);
+			}
+		}
+	return 0;
 }
 
 void rs7000_state::lcdc_map(address_map &map)
@@ -1588,7 +1690,7 @@ void rs7000_state::rs7000(machine_config &config)
 
 	auto &screen = SCREEN(config, "screen").set_lcd();
 	screen.set_refresh_hz(60);
-	screen.set_screen_update(m_lcdc, FUNC(sed1330_device::screen_update));
+	screen.set_screen_update(FUNC(rs7000_state::screen_update));
 	screen.set_size(240, 64);
 	screen.set_visarea(0, 240 - 1, 0, 64 - 1);
 	screen.set_palette("palette");

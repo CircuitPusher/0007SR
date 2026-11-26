@@ -1,0 +1,388 @@
+<?xml version="1.0"?>
+<!-- Generato da scripts/make_layout.py: non modificare a mano -->
+<mamelayout version="2">
+	<element name="bg"><rect><color red="0.16" green="0.17" blue="0.19"/></rect></element>
+	<element name="enc"><disk><color red="0.08" green="0.08" blue="0.09"/></disk><disk><bounds x="0.42" y="0.06" width="0.16" height="0.16"/><color red="0.8" green="0.8" blue="0.8"/></disk></element>
+	<element name="knob"><disk><color red="0.10" green="0.10" blue="0.11"/></disk><disk><bounds x="0.15" y="0.15" width="0.7" height="0.7"/><color red="0.22" green="0.22" blue="0.24"/></disk></element>
+	<element name="knobval"><simplecounter maxstate="255" digits="3"><color red="0.6" green="0.9" blue="0.6"/></simplecounter></element>
+	<element name="key"><rect state="0"><color red="0.75" green="0.75" blue="0.72"/></rect><rect state="1"><color red="0.45" green="0.45" blue="0.42"/></rect></element>
+	<element name="led"><disk state="0"><color red="0.25" green="0.05" blue="0.05"/></disk><disk state="1"><color red="1.0" green="0.15" blue="0.1"/></disk></element>
+	<element name="dig"><led7seg><color red="1.0" green="0.15" blue="0.1"/></led7seg></element>
+	<element name="lbl_RS7000_20_28emulator_29"><text string="RS7000 (emulator)"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_mouse_20wheel_20_2f_20two_20fingers_20on_20a_20knob_20or_20encoder_20to_20turn_20it_3b_20click_20the_20keys"><text string="mouse wheel / two fingers on a knob or encoder to turn it; click the keys"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_KNOB_201"><text string="KNOB 1"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_KNOB_202"><text string="KNOB 2"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_KNOB_203"><text string="KNOB 3"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_KNOB_204"><text string="KNOB 4"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_F1"><text string="F1"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_F2"><text string="F2"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_F3"><text string="F3"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_F4"><text string="F4"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_PATTERN"><text string="PATTERN"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_PATT_20CH"><text string="PATT CH"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_SONG"><text string="SONG"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_UTILITY"><text string="UTILITY"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_REC"><text string="REC"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_STOP"><text string="STOP"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_PLAY"><text string="PLAY"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl__7c_3c"><text string="|&lt;"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl__3c_3c"><text string="&lt;&lt;"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl__3e_3e"><text string=">>"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_1"><text string="1"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_2"><text string="2"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_3"><text string="3"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_4"><text string="4"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_5"><text string="5"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_6"><text string="6"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_7"><text string="7"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_8"><text string="8"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_9"><text string="9"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_10"><text string="10"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_11"><text string="11"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_12"><text string="12"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_13"><text string="13"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_14"><text string="14"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_15"><text string="15"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_16"><text string="16"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_A"><text string="A"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_B"><text string="B"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_C"><text string="C"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_D"><text string="D"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_E"><text string="E"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_F"><text string="F"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_G"><text string="G"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_H"><text string="H"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_I"><text string="I"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_J"><text string="J"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_EXIT"><text string="EXIT"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_SHIFT"><text string="SHIFT"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_EDIT"><text string="EDIT"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_JOB"><text string="JOB"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_STORE"><text string="STORE"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_SAVE"><text string="SAVE"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_LOAD"><text string="LOAD"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_MIXER"><text string="MIXER"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_VOICE_20E"><text string="VOICE E"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_EFFECT"><text string="EFFECT"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_SETUP"><text string="SETUP"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_MASTER"><text string="MASTER"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_GROOVE"><text string="GROOVE"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_PLAY_20FX"><text string="PLAY FX"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_MIDI_20DL"><text string="MIDI DL"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_MUTE"><text string="MUTE"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_TR_20SEL"><text string="TR SEL"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_KEY_2dBRD"><text string="KEY-BRD"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_ARPEGG"><text string="ARPEGG"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_OCT_20_2d"><text string="OCT -"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_OCT_20_2b"><text string="OCT +"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_TAP"><text string="TAP"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_CONTROL"><text string="CONTROL"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_SEQUENCE_20PLAY_20FX"><text string="SEQUENCE PLAY FX"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_BEAT_20STR"><text string="BEAT STR"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_CLK_20SHIFT"><text string="CLK SHIFT"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_SWING"><text string="SWING"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_EFFECT_20SEND_20_2f_20VOLUME"><text string="EFFECT SEND / VOLUME"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_DRY_2fVARI"><text string="DRY/VARI"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_DLY_2fCHO"><text string="DLY/CHO"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_REVERB"><text string="REVERB"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_TR_20VOL"><text string="TR VOL"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_LFO"><text string="LFO"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_SPEED"><text string="SPEED"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_DEPTH"><text string="DEPTH"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_EG"><text string="EG"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_ATTACK"><text string="ATTACK"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_DECAY"><text string="DECAY"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_SUSTAIN"><text string="SUSTAIN"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_RELEASE"><text string="RELEASE"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_PITCH"><text string="PITCH"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_P_2eBEND"><text string="P.BEND"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_PORTA"><text string="PORTA"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_FILTER"><text string="FILTER"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_CUTOFF"><text string="CUTOFF"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_RESO"><text string="RESO"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<element name="lbl_ENV_20DEP"><text string="ENV DEP"><color red="0.85" green="0.85" blue="0.85"/></text></element>
+	<view name="Panel">
+		<element ref="bg"><bounds x="0" y="0" width="1000" height="560"/></element>
+		<screen index="0"><bounds x="20" y="40" width="480" height="128"/></screen>
+		<element ref="lbl_RS7000_20_28emulator_29"><bounds x="20" y="8" width="300" height="14"/></element>
+		<element ref="lbl_mouse_20wheel_20_2f_20two_20fingers_20on_20a_20knob_20or_20encoder_20to_20turn_20it_3b_20click_20the_20keys"><bounds x="20" y="540" width="600" height="10"/></element>
+		<element name="digit0" ref="dig"><bounds x="420" y="8" width="18" height="26"/></element>
+		<element name="digit1" ref="dig"><bounds x="440" y="8" width="18" height="26"/></element>
+		<element name="digit2" ref="dig"><bounds x="460" y="8" width="18" height="26"/></element>
+		<element name="digit3" ref="dig"><bounds x="480" y="8" width="18" height="26"/></element>
+		<element name="enc0" ref="enc" id="enc0"><bounds x="50" y="180" width="44" height="44"/></element>
+		<element ref="lbl_KNOB_201"><bounds x="50" y="226" width="44" height="9"/></element>
+		<element name="enc1" ref="enc" id="enc1"><bounds x="170" y="180" width="44" height="44"/></element>
+		<element ref="lbl_KNOB_202"><bounds x="170" y="226" width="44" height="9"/></element>
+		<element name="enc2" ref="enc" id="enc2"><bounds x="290" y="180" width="44" height="44"/></element>
+		<element ref="lbl_KNOB_203"><bounds x="290" y="226" width="44" height="9"/></element>
+		<element name="enc3" ref="enc" id="enc3"><bounds x="410" y="180" width="44" height="44"/></element>
+		<element ref="lbl_KNOB_204"><bounds x="410" y="226" width="44" height="9"/></element>
+		<element ref="key" inputtag="ROW7" inputmask="0x01"><bounds x="52" y="248" width="40" height="18"/></element>
+		<element ref="lbl_F1"><bounds x="52" y="267" width="40" height="8"/></element>
+		<element name="led_90" ref="led"><bounds x="69.5" y="241" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW7" inputmask="0x02"><bounds x="172" y="248" width="40" height="18"/></element>
+		<element ref="lbl_F2"><bounds x="172" y="267" width="40" height="8"/></element>
+		<element name="led_91" ref="led"><bounds x="189.5" y="241" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW7" inputmask="0x04"><bounds x="292" y="248" width="40" height="18"/></element>
+		<element ref="lbl_F3"><bounds x="292" y="267" width="40" height="8"/></element>
+		<element name="led_92" ref="led"><bounds x="309.5" y="241" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW7" inputmask="0x08"><bounds x="412" y="248" width="40" height="18"/></element>
+		<element ref="lbl_F4"><bounds x="412" y="267" width="40" height="8"/></element>
+		<element name="led_93" ref="led"><bounds x="429.5" y="241" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW7" inputmask="0x10"><bounds x="20" y="300" width="40" height="18"/></element>
+		<element ref="lbl_PATTERN"><bounds x="20" y="319" width="40" height="8"/></element>
+		<element name="led_22" ref="led"><bounds x="37.5" y="293" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW7" inputmask="0x20"><bounds x="70" y="300" width="40" height="18"/></element>
+		<element ref="lbl_PATT_20CH"><bounds x="70" y="319" width="40" height="8"/></element>
+		<element name="led_23" ref="led"><bounds x="87.5" y="293" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW7" inputmask="0x40"><bounds x="120" y="300" width="40" height="18"/></element>
+		<element ref="lbl_SONG"><bounds x="120" y="319" width="40" height="8"/></element>
+		<element name="led_24" ref="led"><bounds x="137.5" y="293" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW7" inputmask="0x80"><bounds x="170" y="300" width="40" height="18"/></element>
+		<element ref="lbl_UTILITY"><bounds x="170" y="319" width="40" height="8"/></element>
+		<element name="led_25" ref="led"><bounds x="187.5" y="293" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW8" inputmask="0x02"><bounds x="230" y="300" width="40" height="18"/></element>
+		<element ref="lbl_REC"><bounds x="230" y="319" width="40" height="8"/></element>
+		<element name="led_94" ref="led"><bounds x="247.5" y="293" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW8" inputmask="0x08"><bounds x="275" y="300" width="40" height="18"/></element>
+		<element ref="lbl_STOP"><bounds x="275" y="319" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW8" inputmask="0x10"><bounds x="320" y="300" width="40" height="18"/></element>
+		<element ref="lbl_PLAY"><bounds x="320" y="319" width="40" height="8"/></element>
+		<element name="led_95" ref="led"><bounds x="337.5" y="293" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW8" inputmask="0x04"><bounds x="365" y="300" width="40" height="18"/></element>
+		<element ref="lbl__7c_3c"><bounds x="365" y="319" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW8" inputmask="0x20"><bounds x="410" y="300" width="40" height="18"/></element>
+		<element ref="lbl__3c_3c"><bounds x="410" y="319" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW8" inputmask="0x40"><bounds x="455" y="300" width="40" height="18"/></element>
+		<element ref="lbl__3e_3e"><bounds x="455" y="319" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW1" inputmask="0x01"><bounds x="20" y="360" width="26" height="22"/></element>
+		<element ref="lbl_1"><bounds x="20" y="383" width="26" height="8"/></element>
+		<element name="led_00" ref="led"><bounds x="30.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW1" inputmask="0x02"><bounds x="50" y="360" width="26" height="22"/></element>
+		<element ref="lbl_2"><bounds x="50" y="383" width="26" height="8"/></element>
+		<element name="led_01" ref="led"><bounds x="60.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW1" inputmask="0x04"><bounds x="80" y="360" width="26" height="22"/></element>
+		<element ref="lbl_3"><bounds x="80" y="383" width="26" height="8"/></element>
+		<element name="led_02" ref="led"><bounds x="90.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW1" inputmask="0x08"><bounds x="110" y="360" width="26" height="22"/></element>
+		<element ref="lbl_4"><bounds x="110" y="383" width="26" height="8"/></element>
+		<element name="led_03" ref="led"><bounds x="120.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW1" inputmask="0x10"><bounds x="140" y="360" width="26" height="22"/></element>
+		<element ref="lbl_5"><bounds x="140" y="383" width="26" height="8"/></element>
+		<element name="led_04" ref="led"><bounds x="150.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW1" inputmask="0x20"><bounds x="170" y="360" width="26" height="22"/></element>
+		<element ref="lbl_6"><bounds x="170" y="383" width="26" height="8"/></element>
+		<element name="led_05" ref="led"><bounds x="180.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW1" inputmask="0x40"><bounds x="200" y="360" width="26" height="22"/></element>
+		<element ref="lbl_7"><bounds x="200" y="383" width="26" height="8"/></element>
+		<element name="led_06" ref="led"><bounds x="210.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW1" inputmask="0x80"><bounds x="230" y="360" width="26" height="22"/></element>
+		<element ref="lbl_8"><bounds x="230" y="383" width="26" height="8"/></element>
+		<element name="led_07" ref="led"><bounds x="240.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW2" inputmask="0x01"><bounds x="260" y="360" width="26" height="22"/></element>
+		<element ref="lbl_9"><bounds x="260" y="383" width="26" height="8"/></element>
+		<element name="led_10" ref="led"><bounds x="270.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW2" inputmask="0x02"><bounds x="290" y="360" width="26" height="22"/></element>
+		<element ref="lbl_10"><bounds x="290" y="383" width="26" height="8"/></element>
+		<element name="led_11" ref="led"><bounds x="300.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW2" inputmask="0x04"><bounds x="320" y="360" width="26" height="22"/></element>
+		<element ref="lbl_11"><bounds x="320" y="383" width="26" height="8"/></element>
+		<element name="led_12" ref="led"><bounds x="330.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW2" inputmask="0x08"><bounds x="350" y="360" width="26" height="22"/></element>
+		<element ref="lbl_12"><bounds x="350" y="383" width="26" height="8"/></element>
+		<element name="led_13" ref="led"><bounds x="360.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW2" inputmask="0x10"><bounds x="380" y="360" width="26" height="22"/></element>
+		<element ref="lbl_13"><bounds x="380" y="383" width="26" height="8"/></element>
+		<element name="led_14" ref="led"><bounds x="390.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW2" inputmask="0x20"><bounds x="410" y="360" width="26" height="22"/></element>
+		<element ref="lbl_14"><bounds x="410" y="383" width="26" height="8"/></element>
+		<element name="led_15" ref="led"><bounds x="420.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW2" inputmask="0x40"><bounds x="440" y="360" width="26" height="22"/></element>
+		<element ref="lbl_15"><bounds x="440" y="383" width="26" height="8"/></element>
+		<element name="led_16" ref="led"><bounds x="450.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW2" inputmask="0x80"><bounds x="470" y="360" width="26" height="22"/></element>
+		<element ref="lbl_16"><bounds x="470" y="383" width="26" height="8"/></element>
+		<element name="led_17" ref="led"><bounds x="480.5" y="353" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW0" inputmask="0x20"><bounds x="20" y="415" width="40" height="18"/></element>
+		<element ref="lbl_A"><bounds x="20" y="434" width="40" height="8"/></element>
+		<element name="led_70" ref="led"><bounds x="37.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW0" inputmask="0x40"><bounds x="68" y="415" width="40" height="18"/></element>
+		<element ref="lbl_B"><bounds x="68" y="434" width="40" height="8"/></element>
+		<element name="led_71" ref="led"><bounds x="85.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW0" inputmask="0x80"><bounds x="116" y="415" width="40" height="18"/></element>
+		<element ref="lbl_C"><bounds x="116" y="434" width="40" height="8"/></element>
+		<element name="led_72" ref="led"><bounds x="133.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW3" inputmask="0x01"><bounds x="164" y="415" width="40" height="18"/></element>
+		<element ref="lbl_D"><bounds x="164" y="434" width="40" height="8"/></element>
+		<element name="led_73" ref="led"><bounds x="181.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW3" inputmask="0x02"><bounds x="212" y="415" width="40" height="18"/></element>
+		<element ref="lbl_E"><bounds x="212" y="434" width="40" height="8"/></element>
+		<element name="led_74" ref="led"><bounds x="229.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW3" inputmask="0x04"><bounds x="260" y="415" width="40" height="18"/></element>
+		<element ref="lbl_F"><bounds x="260" y="434" width="40" height="8"/></element>
+		<element name="led_75" ref="led"><bounds x="277.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW3" inputmask="0x08"><bounds x="308" y="415" width="40" height="18"/></element>
+		<element ref="lbl_G"><bounds x="308" y="434" width="40" height="8"/></element>
+		<element name="led_76" ref="led"><bounds x="325.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW3" inputmask="0x10"><bounds x="356" y="415" width="40" height="18"/></element>
+		<element ref="lbl_H"><bounds x="356" y="434" width="40" height="8"/></element>
+		<element name="led_77" ref="led"><bounds x="373.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW3" inputmask="0x20"><bounds x="404" y="415" width="40" height="18"/></element>
+		<element ref="lbl_I"><bounds x="404" y="434" width="40" height="8"/></element>
+		<element name="led_20" ref="led"><bounds x="421.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW3" inputmask="0x40"><bounds x="452" y="415" width="40" height="18"/></element>
+		<element ref="lbl_J"><bounds x="452" y="434" width="40" height="8"/></element>
+		<element name="led_21" ref="led"><bounds x="469.5" y="408" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW4" inputmask="0x08"><bounds x="20" y="465" width="40" height="16"/></element>
+		<element ref="lbl_EXIT"><bounds x="20" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW8" inputmask="0x01"><bounds x="66" y="465" width="40" height="16"/></element>
+		<element ref="lbl_SHIFT"><bounds x="66" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW4" inputmask="0x80"><bounds x="112" y="465" width="40" height="16"/></element>
+		<element ref="lbl_EDIT"><bounds x="112" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW4" inputmask="0x40"><bounds x="158" y="465" width="40" height="16"/></element>
+		<element ref="lbl_JOB"><bounds x="158" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW5" inputmask="0x01"><bounds x="204" y="465" width="40" height="16"/></element>
+		<element ref="lbl_STORE"><bounds x="204" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW4" inputmask="0x10"><bounds x="250" y="465" width="40" height="16"/></element>
+		<element ref="lbl_SAVE"><bounds x="250" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW4" inputmask="0x20"><bounds x="296" y="465" width="40" height="16"/></element>
+		<element ref="lbl_LOAD"><bounds x="296" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW6" inputmask="0x80"><bounds x="342" y="465" width="40" height="16"/></element>
+		<element ref="lbl_MIXER"><bounds x="342" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW5" inputmask="0x10"><bounds x="388" y="465" width="40" height="16"/></element>
+		<element ref="lbl_VOICE_20E"><bounds x="388" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW5" inputmask="0x20"><bounds x="434" y="465" width="40" height="16"/></element>
+		<element ref="lbl_EFFECT"><bounds x="434" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW5" inputmask="0x40"><bounds x="480" y="465" width="40" height="16"/></element>
+		<element ref="lbl_SETUP"><bounds x="480" y="482" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW5" inputmask="0x80"><bounds x="20" y="501" width="40" height="16"/></element>
+		<element ref="lbl_MASTER"><bounds x="20" y="518" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW6" inputmask="0x10"><bounds x="66" y="501" width="40" height="16"/></element>
+		<element ref="lbl_GROOVE"><bounds x="66" y="518" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW6" inputmask="0x20"><bounds x="112" y="501" width="40" height="16"/></element>
+		<element ref="lbl_PLAY_20FX"><bounds x="112" y="518" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW6" inputmask="0x40"><bounds x="158" y="501" width="40" height="16"/></element>
+		<element ref="lbl_MIDI_20DL"><bounds x="158" y="518" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW0" inputmask="0x08"><bounds x="204" y="501" width="40" height="16"/></element>
+		<element ref="lbl_MUTE"><bounds x="204" y="518" width="40" height="8"/></element>
+		<element name="led_80" ref="led"><bounds x="221.5" y="494" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW0" inputmask="0x10"><bounds x="250" y="501" width="40" height="16"/></element>
+		<element ref="lbl_TR_20SEL"><bounds x="250" y="518" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW0" inputmask="0x01"><bounds x="296" y="501" width="40" height="16"/></element>
+		<element ref="lbl_KEY_2dBRD"><bounds x="296" y="518" width="40" height="8"/></element>
+		<element name="led_83" ref="led"><bounds x="313.5" y="494" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW0" inputmask="0x02"><bounds x="342" y="501" width="40" height="16"/></element>
+		<element ref="lbl_ARPEGG"><bounds x="342" y="518" width="40" height="8"/></element>
+		<element name="led_84" ref="led"><bounds x="359.5" y="494" width="5" height="5"/></element>
+		<element ref="key" inputtag="ROW6" inputmask="0x01"><bounds x="388" y="501" width="40" height="16"/></element>
+		<element ref="lbl_OCT_20_2d"><bounds x="388" y="518" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW6" inputmask="0x02"><bounds x="434" y="501" width="40" height="16"/></element>
+		<element ref="lbl_OCT_20_2b"><bounds x="434" y="518" width="40" height="8"/></element>
+		<element ref="key" inputtag="ROW3" inputmask="0x80"><bounds x="480" y="501" width="40" height="16"/></element>
+		<element ref="lbl_TAP"><bounds x="480" y="518" width="40" height="8"/></element>
+		<element ref="lbl_CONTROL"><bounds x="530" y="40" width="300" height="10"/></element>
+		<element name="knob6_ui" ref="knob" id="knob6"><bounds x="530" y="52" width="36" height="36"/></element>
+		<element name="knob6" ref="knobval"><bounds x="536" y="64" width="24" height="12"/></element>
+		<element ref="lbl_KNOB_201"><bounds x="520" y="90" width="56" height="9"/></element>
+		<element name="knob14_ui" ref="knob" id="knob14"><bounds x="596" y="52" width="36" height="36"/></element>
+		<element name="knob14" ref="knobval"><bounds x="602" y="64" width="24" height="12"/></element>
+		<element ref="lbl_KNOB_202"><bounds x="586" y="90" width="56" height="9"/></element>
+		<element name="knob22_ui" ref="knob" id="knob22"><bounds x="662" y="52" width="36" height="36"/></element>
+		<element name="knob22" ref="knobval"><bounds x="668" y="64" width="24" height="12"/></element>
+		<element ref="lbl_KNOB_203"><bounds x="652" y="90" width="56" height="9"/></element>
+		<element name="knob7_ui" ref="knob" id="knob7"><bounds x="728" y="52" width="36" height="36"/></element>
+		<element name="knob7" ref="knobval"><bounds x="734" y="64" width="24" height="12"/></element>
+		<element ref="lbl_KNOB_204"><bounds x="718" y="90" width="56" height="9"/></element>
+		<element ref="lbl_SEQUENCE_20PLAY_20FX"><bounds x="530" y="110" width="300" height="10"/></element>
+		<element name="knob0_ui" ref="knob" id="knob0"><bounds x="530" y="122" width="36" height="36"/></element>
+		<element name="knob0" ref="knobval"><bounds x="536" y="134" width="24" height="12"/></element>
+		<element ref="lbl_BEAT_20STR"><bounds x="520" y="160" width="56" height="9"/></element>
+		<element name="knob8_ui" ref="knob" id="knob8"><bounds x="596" y="122" width="36" height="36"/></element>
+		<element name="knob8" ref="knobval"><bounds x="602" y="134" width="24" height="12"/></element>
+		<element ref="lbl_CLK_20SHIFT"><bounds x="586" y="160" width="56" height="9"/></element>
+		<element name="knob16_ui" ref="knob" id="knob16"><bounds x="662" y="122" width="36" height="36"/></element>
+		<element name="knob16" ref="knobval"><bounds x="668" y="134" width="24" height="12"/></element>
+		<element ref="lbl_SWING"><bounds x="652" y="160" width="56" height="9"/></element>
+		<element ref="lbl_EFFECT_20SEND_20_2f_20VOLUME"><bounds x="530" y="180" width="300" height="10"/></element>
+		<element name="knob1_ui" ref="knob" id="knob1"><bounds x="530" y="192" width="36" height="36"/></element>
+		<element name="knob1" ref="knobval"><bounds x="536" y="204" width="24" height="12"/></element>
+		<element ref="lbl_DRY_2fVARI"><bounds x="520" y="230" width="56" height="9"/></element>
+		<element name="knob9_ui" ref="knob" id="knob9"><bounds x="596" y="192" width="36" height="36"/></element>
+		<element name="knob9" ref="knobval"><bounds x="602" y="204" width="24" height="12"/></element>
+		<element ref="lbl_DLY_2fCHO"><bounds x="586" y="230" width="56" height="9"/></element>
+		<element name="knob17_ui" ref="knob" id="knob17"><bounds x="662" y="192" width="36" height="36"/></element>
+		<element name="knob17" ref="knobval"><bounds x="668" y="204" width="24" height="12"/></element>
+		<element ref="lbl_REVERB"><bounds x="652" y="230" width="56" height="9"/></element>
+		<element name="knob2_ui" ref="knob" id="knob2"><bounds x="728" y="192" width="36" height="36"/></element>
+		<element name="knob2" ref="knobval"><bounds x="734" y="204" width="24" height="12"/></element>
+		<element ref="lbl_TR_20VOL"><bounds x="718" y="230" width="56" height="9"/></element>
+		<element ref="lbl_LFO"><bounds x="530" y="250" width="300" height="10"/></element>
+		<element name="knob10_ui" ref="knob" id="knob10"><bounds x="530" y="262" width="36" height="36"/></element>
+		<element name="knob10" ref="knobval"><bounds x="536" y="274" width="24" height="12"/></element>
+		<element ref="lbl_SPEED"><bounds x="520" y="300" width="56" height="9"/></element>
+		<element name="knob18_ui" ref="knob" id="knob18"><bounds x="596" y="262" width="36" height="36"/></element>
+		<element name="knob18" ref="knobval"><bounds x="602" y="274" width="24" height="12"/></element>
+		<element ref="lbl_DEPTH"><bounds x="586" y="300" width="56" height="9"/></element>
+		<element ref="lbl_EG"><bounds x="530" y="320" width="300" height="10"/></element>
+		<element name="knob3_ui" ref="knob" id="knob3"><bounds x="530" y="332" width="36" height="36"/></element>
+		<element name="knob3" ref="knobval"><bounds x="536" y="344" width="24" height="12"/></element>
+		<element ref="lbl_ATTACK"><bounds x="520" y="370" width="56" height="9"/></element>
+		<element name="knob11_ui" ref="knob" id="knob11"><bounds x="596" y="332" width="36" height="36"/></element>
+		<element name="knob11" ref="knobval"><bounds x="602" y="344" width="24" height="12"/></element>
+		<element ref="lbl_DECAY"><bounds x="586" y="370" width="56" height="9"/></element>
+		<element name="knob19_ui" ref="knob" id="knob19"><bounds x="662" y="332" width="36" height="36"/></element>
+		<element name="knob19" ref="knobval"><bounds x="668" y="344" width="24" height="12"/></element>
+		<element ref="lbl_SUSTAIN"><bounds x="652" y="370" width="56" height="9"/></element>
+		<element name="knob4_ui" ref="knob" id="knob4"><bounds x="728" y="332" width="36" height="36"/></element>
+		<element name="knob4" ref="knobval"><bounds x="734" y="344" width="24" height="12"/></element>
+		<element ref="lbl_RELEASE"><bounds x="718" y="370" width="56" height="9"/></element>
+		<element ref="lbl_PITCH"><bounds x="530" y="390" width="300" height="10"/></element>
+		<element name="knob12_ui" ref="knob" id="knob12"><bounds x="530" y="402" width="36" height="36"/></element>
+		<element name="knob12" ref="knobval"><bounds x="536" y="414" width="24" height="12"/></element>
+		<element ref="lbl_P_2eBEND"><bounds x="520" y="440" width="56" height="9"/></element>
+		<element name="knob20_ui" ref="knob" id="knob20"><bounds x="596" y="402" width="36" height="36"/></element>
+		<element name="knob20" ref="knobval"><bounds x="602" y="414" width="24" height="12"/></element>
+		<element ref="lbl_PORTA"><bounds x="586" y="440" width="56" height="9"/></element>
+		<element ref="lbl_FILTER"><bounds x="530" y="460" width="300" height="10"/></element>
+		<element name="knob5_ui" ref="knob" id="knob5"><bounds x="530" y="472" width="36" height="36"/></element>
+		<element name="knob5" ref="knobval"><bounds x="536" y="484" width="24" height="12"/></element>
+		<element ref="lbl_CUTOFF"><bounds x="520" y="510" width="56" height="9"/></element>
+		<element name="knob13_ui" ref="knob" id="knob13"><bounds x="596" y="472" width="36" height="36"/></element>
+		<element name="knob13" ref="knobval"><bounds x="602" y="484" width="24" height="12"/></element>
+		<element ref="lbl_RESO"><bounds x="586" y="510" width="56" height="9"/></element>
+		<element name="knob21_ui" ref="knob" id="knob21"><bounds x="662" y="472" width="36" height="36"/></element>
+		<element name="knob21" ref="knobval"><bounds x="668" y="484" width="24" height="12"/></element>
+		<element ref="lbl_ENV_20DEP"><bounds x="652" y="510" width="56" height="9"/></element>
+	</view>
+	<script><![CDATA[
+		-- the mouse wheel turns the encoder or knob under the pointer (needs the local MAME patch set_wheel_moved_callback)
+		local acc = {}
+		file:set_resolve_tags_callback(function()
+			local view = file.views["Panel"]
+			local space = file.device:subdevice("maincpu").spaces["program"]
+			local targets = {}
+			for n = 0, 3 do targets[#targets + 1] = { item = view.items["enc" .. n], kind = 1, index = n, unit = 120 } end
+			for s = 0, 31 do
+				local it = view.items["knob" .. s]
+				if it then targets[#targets + 1] = { item = it, kind = 3, index = s, unit = 30 } end
+			end
+			view:set_wheel_moved_callback(function(x, y, delta)
+				for _, t in ipairs(targets) do
+					local b = t.item.bounds
+					if x >= b.x0 and x <= b.x1 and y >= b.y0 and y <= b.y1 then
+						local k = t.kind * 256 + t.index
+						acc[k] = (acc[k] or 0) + delta
+						local steps = acc[k] // t.unit
+						if acc[k] < 0 then steps = -((-acc[k]) // t.unit) end
+						if steps ~= 0 then
+							acc[k] = acc[k] - steps * t.unit
+							space:write_u32(0x1c000010, (t.kind << 24) | (t.index << 16) | (steps & 0xffff))
+						end
+						return
+					end
+				end
+			end)
+		end)
+	]]></script>
+</mamelayout>

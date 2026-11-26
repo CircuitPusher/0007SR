@@ -1,0 +1,109 @@
+diff --git a/src/emu/render.cpp b/src/emu/render.cpp
+index b2a55665..c4ebd666 100644
+--- a/src/emu/render.cpp
++++ b/src/emu/render.cpp
+@@ -1093,6 +1093,17 @@ void render_target::set_max_texture_size(int maxwidth, int maxheight)
+ }
+ 
+ 
++//-------------------------------------------------
++//  wheel_moved - mouse wheel within target
++//  (local RS7000 patch: forwarded to the view)
++//-------------------------------------------------
++
++void render_target::wheel_moved(s32 x, s32 y, short delta)
++{
++	auto const target_f(map_point_layout(x, y));
++	current_view().wheel_moved(target_f.first, target_f.second, delta);
++}
++
+ //-------------------------------------------------
+ //  pointer_updated - pointer activity within
+ //  target
+diff --git a/src/emu/render.h b/src/emu/render.h
+index f8f84324..0de6309b 100644
+--- a/src/emu/render.h
++++ b/src/emu/render.h
+@@ -533,6 +533,7 @@ public:
+ 	void pointer_left(osd::ui_event_handler::pointer type, u16 ptrid, u16 device, s32 x, s32 y, u32 released, s16 clicks);
+ 	void pointer_aborted(osd::ui_event_handler::pointer type, u16 ptrid, u16 device, s32 x, s32 y, u32 released, s16 clicks);
+ 	void forget_pointers();
++	void wheel_moved(s32 x, s32 y, short delta);   // local RS7000 patch
+ 	void update_pointer_fields();
+ 
+ 	// layer config getters
+diff --git a/src/emu/rendlay.h b/src/emu/rendlay.h
+index 6a4441e4..5fb54503 100644
+--- a/src/emu/rendlay.h
++++ b/src/emu/rendlay.h
+@@ -441,6 +441,7 @@ public:
+ 	using pointer_updated_delegate = delegate<void (osd::ui_event_handler::pointer, u16, u16, float, float, u32, u32, u32, s16)>;
+ 	using pointer_left_delegate = delegate<void (osd::ui_event_handler::pointer, u16, u16, float, float, u32, s16)>;
+ 	using forget_pointers_delegate = delegate<void ()>;
++	using wheel_moved_delegate = delegate<void (float, float, s16)>;   // local RS7000 patch: mouse wheel to layout scripts
+ 
+ 	using item = layout_view_item;
+ 	using item_list = std::list<item>;
+@@ -542,6 +543,7 @@ public:
+ 	void set_pointer_left_callback(pointer_left_delegate &&handler) ATTR_COLD;
+ 	void set_pointer_aborted_callback(pointer_left_delegate &&handler) ATTR_COLD;
+ 	void set_forget_pointers_callback(forget_pointers_delegate &&handler) ATTR_COLD;
++	void set_wheel_moved_callback(wheel_moved_delegate &&handler) ATTR_COLD { m_wheel_moved = std::move(handler); }
+ 
+ 	// operations
+ 	void prepare_items();
+@@ -567,6 +569,11 @@ public:
+ 		if (!m_pointer_aborted.isnull())
+ 			m_pointer_aborted(type, ptrid, device, x, y, released, clicks);
+ 	}
++	void wheel_moved(float x, float y, s16 delta)
++	{
++		if (!m_wheel_moved.isnull())
++			m_wheel_moved(x, y, delta);
++	}
+ 	void forget_pointers()
+ 	{
+ 		if (!m_forget_pointers.isnull())
+@@ -617,6 +624,7 @@ private:
+ 	pointer_left_delegate       m_pointer_left;     // pointer left normally
+ 	pointer_left_delegate       m_pointer_aborted;  // pointer left abnormally
+ 	forget_pointers_delegate    m_forget_pointers;  // stop processing pointer input
++	wheel_moved_delegate        m_wheel_moved;      // mouse wheel (local RS7000 patch)
+ 
+ 	// cold items
+ 	std::string                 m_name;             // display name for the view
+diff --git a/src/frontend/mame/luaengine_render.cpp b/src/frontend/mame/luaengine_render.cpp
+index 28b02025..36960db0 100644
+--- a/src/frontend/mame/luaengine_render.cpp
++++ b/src/frontend/mame/luaengine_render.cpp
+@@ -966,6 +966,13 @@ void lua_engine::initialize_render(sol::table &emu)
+ 					nullptr,
+ 					"set_pointer_updated_callback",
+ 					"pointer updated"));
++	layout_view_type.set_function(   // local RS7000 patch
++			"set_wheel_moved_callback",
++			make_simple_callback_setter(
++					&layout_view::set_wheel_moved_callback,
++					nullptr,
++					"set_wheel_moved_callback",
++					"wheel moved"));
+ 	layout_view_type.set_function(
+ 			"set_pointer_left_callback",
+ 			make_simple_callback_setter(
+diff --git a/src/frontend/mame/ui/ui.cpp b/src/frontend/mame/ui/ui.cpp
+index f92c4abb..f7d36cc0 100644
+--- a/src/frontend/mame/ui/ui.cpp
++++ b/src/frontend/mame/ui/ui.cpp
+@@ -1434,7 +1434,11 @@ void mame_ui_manager::process_ui_events()
+ 		case ui_event::type::NONE:
+ 		case ui_event::type::WINDOW_FOCUS:
+ 		case ui_event::type::WINDOW_DEFOCUS:
+-		case ui_event::type::MOUSE_WHEEL:
++			break;
++
++		case ui_event::type::MOUSE_WHEEL:   // local RS7000 patch: give the wheel to the layout view
++			if (event.target)
++				event.target->wheel_moved(event.mouse_x, event.mouse_y, event.zdelta);
+ 			break;
+ 
+ 		case ui_event::type::POINTER_UPDATE:

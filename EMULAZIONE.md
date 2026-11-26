@@ -106,6 +106,29 @@ tecnici in SPEC 5d.
    - Risultato: senza limitatore da ~113% a ~130%; con il limitatore tempo reale (~99-100%, prima 86-91%). L'82%
      del tempo e' ora nel codice SH emulato (il firmware stesso): ulteriori guadagni dipendono dal DRC di MAME.
 
+8. **Encoder, manopole e pannello grafico** (2026-11-26):
+   - **Encoder** (Knob 1-4 sotto l'LCD): il CPLD presenta su PTF un impulso per scatto (bit 7-n) e la direzione
+     (bit 3-n, 1 = su); il firmware (8c05ad66, 8c05bed2, ~34 letture/s) conta +1/-1 e azzera il latch con un impulso
+     su PEDR bit 0. Il lettore del repo esterno (8c05bda0) e' solo del Test Program. Verificato: SONG, JUMP, MEAS, BPM
+     e STYLE cambiano nel verso giusto.
+   - **Display completo**: il firmware mostra insieme il livello testo (0x0A00, glifi nella CG RAM 0xF000) e quello
+     grafico (0x0000) in EX-OR; il SED1330 di MAME ne disegna uno solo, quindi i numeri e i testi piccoli mancavano.
+     La composizione ora e' nel driver.
+   - **Manopole**: mux scelto da PCDR bit 7-6 (lo stub MAME della porta C non rileggeva il valore: gestito nel
+     driver). Mappa ricavata nell'emulatore dai CC MIDI di fabbrica e dall'LCD (commento in `rs7000.cpp`): ch1 mandate
+     (DRY/VARI 94, DELAY/CHO 93, REVERB 91), ch2 TRACK VOL 7 / LFO SPEED 76 / LFO DEPTH 16, ch3 ATTACK 73 / DECAY 75 /
+     SUSTAIN 18, ch4 RELEASE 72 / PITCH BEND / PORTAMENTO 5, ch5 CUTOFF 74 / RESONANCE 71 / ENV DEPTH 19, ch6 Control
+     Knob 1-3, slot 7 Control Knob 4; ch0 (slot 0, 8, 16) BEAT STRETCH / CLOCK SHIFT / SWING per esclusione, da
+     verificare. Il firmware trasmette sempre MIDI clock (F8) e active sensing (FE).
+   - **Pannello grafico** `mame_driver/artwork/rs7000/default.lay` (generato da `scripts/make_layout.py`, collegato in
+     `MAME/artwork/rs7000`): schermo, 4 encoder, 22 manopole con il valore, tasti cliccabili, LED e 7 segmenti.
+     **Rotella / due dita sul trackpad** sopra un encoder o una manopola per girarla: lo script del layout scrive
+     sulla porta di servizio 0x1C000010 del driver.
+   - **Patch locale a MAME** (`mame_driver/mame-local.patch`, da riapplicare con `git apply` dopo un aggiornamento):
+     in gioco MAME scartava gli eventi della rotella; ora li passa alla vista del layout
+     (`layout_view::set_wheel_moved_callback`, anche in Lua). L'ingresso mouse di MAME (`-mouse`) non si puo' usare
+     perche' cattura il puntatore.
+
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
   cre_flg -41, wai_flg -46, set_flg -48, cre_sem -49, sig_sem -55, def_int -65, loc_cpu -8, unl_cpu -7, dly_tsk 0xAB,
