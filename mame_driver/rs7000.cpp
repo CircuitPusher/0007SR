@@ -31,6 +31,7 @@
 
 #include "bus/midi/midi.h"
 #include "cpu/sh/sh4.h"
+#include "machine/nandflash.h"
 #include "machine/nvram.h"
 #include "video/sed1330.h"
 
@@ -56,7 +57,9 @@
 // with -log MAME's own SH3 core logs every access to EXPEVT/TRA, i.e. every kernel entry
 #define LOG_MIDI  (1U << 6)   // MIDI bytes sent on the two SCIF ports
 #define LOG_WAVE  (1U << 7)   // wave memory transfers through the SWP30B
-#define KLOG_MASK (LOG_KERN)   // add LOG_MIDI, LOG_WAVE, LOG_SVC (every service call) as needed
+#define LOG_SMC   (1U << 8)   // SmartMedia commands and power
+#define LOG_SMCA  (1U << 9)   // SmartMedia addresses
+#define KLOG_MASK (LOG_KERN) // add LOG_MIDI, LOG_WAVE, LOG_SVC (every service call) as needed
 #define KLOG(mask, ...) do { if (KLOG_MASK & (mask)) osd_printf_verbose(__VA_ARGS__); } while (0)
 
 
@@ -71,6 +74,7 @@ public:
 		, m_lcdc(*this, "lcdc")
 		, m_mdin(*this, "mdin")
 		, m_mdout(*this, "mdout%c", 'a')
+		, m_smc(*this, "smartmedia")
 		, m_rows(*this, "ROW%u", 0U)
 		, m_config(*this, "CONFIG")
 		, m_leds(*this, "led_%02x", 0U)
@@ -85,6 +89,17 @@ private:
 	required_device<sed1330_device> m_lcdc;
 	required_device<midi_port_device> m_mdin;
 	required_device_array<midi_port_device, 2> m_mdout;
+	required_device<nand_device> m_smc;
+
+	// SmartMedia slot (firmware 8c122a38-8c130b90, task SMD): data port 0xB8080000, write-only control latch
+	// 0xB80C0000 (bit 0 card selected, bit 2 ALE, bit 3 CLE, bit 5 card power; bit 4 cleared before power-up),
+	// PCDR bit 1 = writable (1, 0 = write-protect seal), bit 2 = busy (1), bit 3 = card inserted (1). The card is a 32 MB NAND (ID EC 75, 512+16 byte
+	// pages, 32 pages per block) kept as NVRAM (nvram/rs7000/smartmedia, raw pages with spare area): a card
+	// image made by scripts/smartmedia.py can be copied there.
+	u8 m_smctl = 0;
+	u8 smc_data_r();
+	void smc_data_w(u8 data);
+	void smc_ctl_w(u8 data);
 	required_ioport_array<11> m_rows;
 	required_ioport m_config;
 
@@ -134,7 +149,13 @@ private:
 	// port C data: bits 7-6 knob multiplexer select, bit 5 EFFECT LED, bit 4 DREQ gate, bit 0 input (switch code
 	// 0x59). MAME's stub does not read back what was written, so it is kept here
 	u8 m_pcdr = 0;
-	u8 pcdr_r() { return m_pcdr & 0xfe; }
+	// bits 3-1 are inputs from the SmartMedia slot: card inserted, busy (the NAND model is never busy), writable
+	// (0 = write-protect seal on the card; firmware 8c130ec0 wants it at 1 in 8 samples, 50 ms apart)
+	u8 pcdr_r()
+	{
+		u8 conf = m_config->read();
+		return (m_pcdr & 0xf0) | ((conf & 0x02) ? 0x08 : 0x00) | ((conf & 0x04) ? 0x00 : 0x02);
+	}
 	void pcdr_w(u8 data) { m_pcdr = data; }
 	u8 ad_data_r(offs_t offset)
 	{
@@ -282,7 +303,15 @@ private:
 	// Second window of /CS5 (0x14040000): wave/sample transfer engine "A" and effect registers (reference/08-hardware.md
 	// 5.2). Registers are stored; transfers complete at once (the current position 0x33C/0x33E reads past any end).
 	u16 m_asic2[0x400] = {};
-	u16 asic2_r(offs_t offset) { offset &= 0x3ff; return (offset == 0x33c >> 1 || offset == 0x33e >> 1) ? 0xffff : m_asic2[offset]; }
+	// 0x7FE: status of the sample upload FIFOs (data words to 0x61C / 0x61E, loader 8c1859d4): bits 13 / 9 = FIFO
+	// full, bits 12 / 8 = transfer done. Transfers complete at once, so the FIFOs are always empty and done.
+	u16 asic2_r(offs_t offset)
+	{
+		offset &= 0x3ff;
+		if (offset == 0x33c >> 1 || offset == 0x33e >> 1) return 0xffff;
+		if (offset == 0x7fe >> 1) return 0x1100;
+		return m_asic2[offset];
+	}
 	void asic2_w(offs_t offset, u16 data) { m_asic2[offset & 0x3ff] = data; }
 
 	// The two MIDI serial ports: SCIF1 (the "IrDA" channel, 0x04000140) and SCIF2 (0x04000150). In MAME the first
@@ -351,6 +380,40 @@ template <int Slot>
 void rs7000_state::cs6_w(offs_t offset, u8 data)
 {
 	LOGMASKED(LOG_IO, "%08x: write %-9s %08x = %02x\n", m_maincpu->pc(), cs6_names[Slot], 0x18000000 + Slot * 0x40000 + offset, data);
+}
+
+u8 rs7000_state::smc_data_r()
+{
+	if (!(m_smctl & 0x20) || !(m_smctl & 0x01) || !(m_config->read() & 0x02))
+		return 0xff;
+	if (machine().side_effects_disabled())
+		return 0xff;
+	return m_smc->data_r();
+}
+
+void rs7000_state::smc_data_w(u8 data)
+{
+	if (!(m_smctl & 0x20) || !(m_smctl & 0x01) || !(m_config->read() & 0x02))
+		return;
+	if (m_smctl & 0x08)
+	{
+		KLOG(LOG_SMC, "smc: command %02x\n", data);
+		m_smc->command_w(data);
+	}
+	else if (m_smctl & 0x04)
+	{
+		KLOG(LOG_SMCA, "smc: address %02x\n", data);
+		m_smc->address_w(data);
+	}
+	else
+		m_smc->data_w(data);
+}
+
+void rs7000_state::smc_ctl_w(u8 data)
+{
+	if ((data ^ m_smctl) & 0x30)
+		KLOG(LOG_SMC, "smc: control %02x\n", data);
+	m_smctl = data;
 }
 
 u16 rs7000_state::cs4_r(offs_t offset, u16 mem_mask)
@@ -434,6 +497,7 @@ void rs7000_state::machine_start()
 	space.install_readwrite_handler(0x04000124, 0x04000124,
 			emu::rw_delegate(*this, FUNC(rs7000_state::pcdr_r)), emu::rw_delegate(*this, FUNC(rs7000_state::pcdr_w)));
 	save_item(NAME(m_pcdr));
+	save_item(NAME(m_smctl));
 	// port F data (encoders)
 	space.install_read_handler(0x0400012a, 0x0400012a, emu::rw_delegate(*this, FUNC(rs7000_state::pfdr_r)));
 	std::fill(std::begin(m_knob), std::end(m_knob), 0x80);
@@ -1741,8 +1805,8 @@ void rs7000_state::map(address_map &map)
 	// /CS6: eight 256 KB slots, 8-bit
 	map(0x18000000, 0x1801ffff).ram().share("nvram");                                               // battery SRAM
 	map(0x18040000, 0x1807ffff).rw(FUNC(rs7000_state::cs6_r<1>), FUNC(rs7000_state::cs6_w<1>));
-	map(0x18080000, 0x180bffff).rw(FUNC(rs7000_state::cs6_r<2>), FUNC(rs7000_state::cs6_w<2>));    // SmartMedia data
-	map(0x180c0000, 0x180fffff).rw(FUNC(rs7000_state::cs6_r<3>), FUNC(rs7000_state::cs6_w<3>));    // SmartMedia control
+	map(0x18080000, 0x180bffff).rw(FUNC(rs7000_state::smc_data_r), FUNC(rs7000_state::smc_data_w));   // SmartMedia data
+	map(0x180c0000, 0x180fffff).r(FUNC(rs7000_state::cs6_r<3>)).w(FUNC(rs7000_state::smc_ctl_w));     // SmartMedia control
 	map(0x18100000, 0x18100000).mirror(0x3ffff).r(FUNC(rs7000_state::sw_in_r));                    // key matrix columns
 	map(0x18140000, 0x1817ffff).rw(FUNC(rs7000_state::cs6_r<5>), FUNC(rs7000_state::cs6_w<5>));    // AIEB expansion
 	map(0x18180000, 0x181bffff).rw(FUNC(rs7000_state::cs6_r<6>), FUNC(rs7000_state::cs6_w<6>));
@@ -1801,6 +1865,7 @@ void rs7000_state::rs7000(machine_config &config)
 	m_maincpu->set_addrmap(AS_PROGRAM, &rs7000_state::map);
 
 	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0);
+	SAMSUNG_K9F5608U0B(config, m_smc);   // SmartMedia card, 32 MB; blank (all 0xFF) until formatted
 
 	MIDI_PORT(config, m_mdin);
 	midiin_slot(*m_mdin);
@@ -1934,6 +1999,12 @@ static INPUT_PORTS_START( rs7000 )
 	PORT_CONFNAME(0x01, 0x01, "Idle task speedup")
 	PORT_CONFSETTING(0x00, DEF_STR(Off))
 	PORT_CONFSETTING(0x01, DEF_STR(On))
+	PORT_CONFNAME(0x02, 0x02, "SmartMedia card")
+	PORT_CONFSETTING(0x00, "Not inserted")
+	PORT_CONFSETTING(0x02, "Inserted (32 MB)")
+	PORT_CONFNAME(0x04, 0x00, "SmartMedia write protect")
+	PORT_CONFSETTING(0x00, DEF_STR(Off))
+	PORT_CONFSETTING(0x04, DEF_STR(On))
 INPUT_PORTS_END
 
 // Flash images rebuilt from the OS 1.22 update file 0532OS_.PGM by scripts/pgm2mame.py
