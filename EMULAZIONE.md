@@ -121,9 +121,21 @@ tecnici in SPEC 5d.
      Knob 1-3, slot 7 Control Knob 4; ch0 (slot 0, 8, 16) BEAT STRETCH / CLOCK SHIFT / SWING per esclusione, da
      verificare. Il firmware trasmette sempre MIDI clock (F8) e active sensing (FE).
    - **Pannello grafico** `mame_driver/artwork/rs7000/default.lay` (generato da `scripts/make_layout.py`, collegato in
-     `MAME/artwork/rs7000`): schermo, 4 encoder, 22 manopole con il valore, tasti cliccabili, LED e 7 segmenti.
-     **Rotella / due dita sul trackpad** sopra un encoder o una manopola per girarla: lo script del layout scrive
-     sulla porta di servizio 0x1C000010 del driver.
+     `MAME/artwork/rs7000`). **Rifatto il 2026-11-27 come la macchina vera**: posizioni lette dal disegno
+     vettoriale del pannello nell'Owner's Manual (p.12 parte alta, p.16 parte bassa, riportata in scala 1,112), con
+     tutti i riquadri, le barre nere, le scritte, la legenda dei sottomodi, la finestra dell'LCD con le scale. Tutti gli
+     77 tasti della matrice piu' EFFECT ON/OFF sono cliccabili, tutti i 68 LED e il display BPM si accendono, le 22 manopole
+     mostrano l'indice nella posizione corrente (elemento animato, stato 0-255), gli encoder girano.
+     Comandi: **rotella / due dita sul trackpad** oppure **trascinamento verticale** su manopole, encoder e selettore;
+     clic sui nomi del selettore MASTER EFFECT; SHIFT anche col Maiusc sinistro. MASTER VOLUME regola il volume di
+     MAME; REC VOLUME gira ma non fa nulla (ingresso analogico). PAD 1/2 sono disegnati ma non collegati (ingresso
+     non ancora emulato). Lo script del layout scrive sulla porta di servizio 0x1C000010 del driver (tipo 4 =
+     posizione del selettore).
+   - **Selettore MASTER EFFECT e EFFECT ON/OFF** (2026-11-27): il selettore e' un commutatore a 8 posizioni sulla
+     riga 9 della matrice (0x48 ISOLATION ... 0x4F SLICE), sempre un contatto chiuso: il driver lo tiene in
+     `m_effsel` (uscita `effsel`), non piu' come 8 tasti. EFFECT ON/OFF (codice 0x58) e' sul bit 0 di PDDR
+     (lettura 8c05bc2c), attivo alto: verificato, ogni pressione accende/spegne il LED EFFECT (PCDR bit 5, attivo basso: led_on 8c03c840 lo azzera).
+     Tastiera: E. La posizione del selettore all'avvio e' ISOLATION (non viene ricordata tra una sessione e l'altra).
    - **Patch locale a MAME** (`mame_driver/mame-local.patch`, da riapplicare con `git apply` dopo un aggiornamento):
      in gioco MAME scartava gli eventi della rotella; ora li passa alla vista del layout
      (`layout_view::set_wheel_moved_callback`, anche in Lua). L'ingresso mouse di MAME (`-mouse`) non si puo' usare
@@ -195,6 +207,61 @@ tecnici in SPEC 5d.
      il suono.
    - Prove automatiche: `scripts/rs7k_seq.lua` (tasti, encoder, schermate, campionamento del PC) con
      `-autoboot_script`. Sulla pagina LOAD i tasti F sono in ordine inverso rispetto al SAVE (OK a destra, F4).
+
+12. **Suono** (2026-11-26): lo SWP30 di MAME (`sound/swp30`) e' collegato al driver e suona. Serve la sua tabella
+   interna `sin-table.bin` (CRC 4305f63c, usata solo dagli LFO del MEG) in `MAME/roms/rs7000/` (non nel repository).
+   - Registri 0x14000000-0x14001FFF al device; restano del driver il motore d'accesso "B" (ctrl 0x04-0x0B, con la
+     lettura a raffica 0x9000 che il device non ha), il contatore ctrl 0x19 (0x61E) e il bit di occupato ctrl 0x41
+     (0x101E). Niente piu' mirror 0x3E000 sulla finestra (non visti accessi). Memoria d'onda dello SWP30 = la memoria
+     sparsa del driver (32M parole da 32 bit, pagine da 64K).
+   - **Caricamento campioni, motore "A"** (8c1859d0): modo 0x204 (1 = canale 1, 2 = canale 2, 3 = entrambi
+     alternati), indirizzo 0x23C/0x23E o 0x27C/0x27E **in unita' da 16 bit dall'inizio della RAM campioni**, dimensione
+     in parole da 32 bit 0x25C/0x25E o 0x29C/0x29E, 0x206 = 0x100 avvio / 0 fine, campioni a 16 bit nella FIFO
+     0x61C/0x61E. La RAM campioni per lo SWP30 parte dalla parola **0x1000000** (verificato: il primo campione di
+     01BIGBT4.R3A, caricato a 0, va in key-on a 0x1000000; il successivo a 0xD8 dopo 0x6C parole). Due campioni per
+     parola, prima la meta' bassa (come legge lo SWP30).
+   - **Verificato**: 01BIGBT4 caricato dalla SmartMedia, PATTERN, PLAY: le tracce di campioni suonano (audio vero,
+     correlazione tra campioni vicini 0,92-0,99, nessun clipping), con pause dove le tracce usano voci preset (ROM
+     d'onda IC065/IC068 mancante: restano mute). Velocita' senza finestra ~540% (prima ~850%).
+   - Traccia dei key-on con `LOG_WAVE` in `KLOG_MASK` (slot, indirizzo, start, loop, pitch) e degli upload "A".
+   - Da fare: rilettura dei campioni per il salvataggio (DMAC da 0x63C), voci preset (una ROM d'onda virtuale da
+     `vrom/` richiederebbe le tabelle delle forme d'onda del firmware), controllo di volumi ed effetti.
+
+13. **Voci preset dalla ROM virtuale `vrom/`** (2026-11-26): i kit di batteria preset suonano con i campioni di vrom.
+   - **Tabelle del firmware** (la ROM d'onda serve solo per i campioni: tutti i parametri sono nella flash):
+     - kit: banco 126 programma p -> indice `T[p-1]`, tabella di 63 byte a **0x803882A6** (8c0c4c10, 8c0cfbe0);
+       banco 127 (StandKit) -> 0; banco 64 = kit utente. Tabella dei banchi di voci **0x802DD570** (8 byte: base,
+       conteggio; voci tipo 1 da 0x166 byte, kit tipo 2 da 0xD26 byte, 8c147a56): voce 32 = kit, base
+       **0x80200088**, 59 kit (0x3B).
+     - kit = 0x66 byte d'intestazione + 96 tasti da 0x22 byte, tasto = nota - 12 (8c142f4e); byte 0 del tasto:
+       bit 7 attivo, bit 6-5 tipo (0 = forma d'onda preset); +4 = numero della forma d'onda (8c1429d4).
+     - voce normale: 0x8A byte + 2 elementi da 0x6E (bit 7 attivo, +2 numero della forma d'onda, 8c1444dc).
+     - forma d'onda n < 0x3F0 -> indice u16 a **0x803272E0** + 2n -> elementi da 0x24 byte da **0x803156F4**
+       (8c143590): +0 nota radice, +4 campioni prima del punto di loop, +8 loop, +0xC indirizzo in parole,
+       +0x10 formato, +0x12/+0x13 note (bit 7 di +0x13 = ultimo), +0x14/+0x15 velocity, +0x23 bit 0 = coppia stereo.
+     - registri di slot dello SWP30 visti al key-on: +0x2C indirizzo (bit 31-30 formato, 29-27 scala) = punto di
+       loop, +0x24 start (bit 30 = senza loop, 24 bit bassi = campioni prima dell'indirizzo), +0x28 loop
+       (bit 31 rovescio, 30-24 intonazione fine, 24 bit = lunghezza), +0x22 pitch (0x3C00 = 1:1 a 44,1 kHz).
+   - **Coerenza con vrom**: con la tabella T, 50 kit danno lo stesso nome vrom per la stessa forma d'onda nel
+     60-90% delle note (il resto sono nomi diversi della stessa forma d'onda nel CSV). Non tornano i kit di
+     categoria BD/HH&Cy/SD/Tom/Perc2 (T = 0-4, kit con 62-73 tasti, mentre il CSV ne elenca 120-128): forse il
+     firmware li costruisce altrove, da chiarire. SFX Kit1/2/3 hanno poca corrispondenza.
+   - **`scripts/vrom_rs7k.py <PGM>`** -> `MAME/roms/rs7000/vrom.bin` (31 MB, campioni di terzi: non nel
+     repository): per ogni forma d'onda dei kit il campione vrom scelto a maggioranza dalle coppie kit/nota;
+     465 forme d'onda su 524, 456 indirizzi ROM, 362 campioni (mono, 16 bit, frequenza originale).
+   - **Driver**: `vrom.bin` letto dal rompath; PCM nella zona ROM della memoria d'onda (parola 0, sotto
+     0xF00000 del test di memoria). Al key-on (tap su ctrl 0x10) uno slot con indirizzo ROM presente nella tabella
+     viene reindirizzato al campione: indirizzo, lunghezza, loop sui 64 campioni a zero che seguono, pitch naturale
+     del campione (l'intonazione per tasto del firmware si perde). Inviluppo, filtro, volume e pan restano del
+     firmware. Opzione "Virtual wave ROM" in Machine Configuration. Gli elementi di lunghezza 0 (silenzio) restano.
+   - **Verificato**: pad in KEY-BRD sul pattern vuoto (16 tasti, 16 campioni diversi); stile di terzi HEUTMITT.R2P
+     (solo frasi utente, kit 126:21/22/23/62) caricato dalla SmartMedia: 342 key-on su 648 nella ROM virtuale,
+     audio continuo; i restanti sono campioni utente o tre forme d'onda di voci melodiche (546, 13 = ciclo
+     d'oscillatore in loop, 606). Velocita' ~450% senza finestra.
+   - SmartMedia ricreata con 01BIGBT4, 03MINML2, 10MADHOP, AUTOLD_1/2 (con i loro .R3A), HEUTMITT e PROG-TEC
+     (con .R3P). Nella pagina LOAD il tipo predefinito e' PATT; Knob 1 (E0) sceglie il file.
+   - Da fare: voci melodiche (le 16 voci di vrom sono SFX/percussioni; la corrispondenza banco LSB -> voce non
+     torna ancora), forme d'onda d'oscillatore sintetizzate, intonazione relativa per tasto, kit di categoria.
 
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,

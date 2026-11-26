@@ -24,7 +24,7 @@
     (slot assignment from github.com/JaredCabot/yamaha-rs7000, reference/08-hardware.md, CC BY 4.0)
 
     Status: skeleton. No kernel (the OS calls a uITRON 3.0 kernel via trapa #31, to be emulated),
-    no sound, no panel. Unknown accesses are logged (run with -log, see error.log).
+    sound from MAME's swp30 (wave ROMs missing: only samples loaded from the SmartMedia sound). Unknown accesses are logged (run with -log, see error.log).
 */
 
 #include "emu.h"
@@ -33,14 +33,17 @@
 #include "cpu/sh/sh4.h"
 #include "machine/nandflash.h"
 #include "machine/nvram.h"
+#include "sound/swp30.h"
 #include "video/sed1330.h"
 
 #include "emuopts.h"
+#include "fileio.h"
 #include "emupal.h"
 
 #include <deque>
 #include <list>
 #include <map>
+#include <unordered_map>
 #include <algorithm>
 #include <set>
 #include "screen.h"
@@ -75,11 +78,14 @@ public:
 		, m_mdin(*this, "mdin")
 		, m_mdout(*this, "mdout%c", 'a')
 		, m_smc(*this, "smartmedia")
+		, m_swp30(*this, "swp30")
 		, m_rows(*this, "ROW%u", 0U)
 		, m_config(*this, "CONFIG")
+		, m_panel(*this, "PANEL")
 		, m_leds(*this, "led_%02x", 0U)
 		, m_digits(*this, "digit%u", 0U)
 		, m_knobout(*this, "knob%u", 0U)
+		, m_effsel_out(*this, "effsel")
 	{ }
 
 	void rs7000(machine_config &config) ATTR_COLD;
@@ -90,6 +96,7 @@ private:
 	required_device<midi_port_device> m_mdin;
 	required_device_array<midi_port_device, 2> m_mdout;
 	required_device<nand_device> m_smc;
+	required_device<swp30_device> m_swp30;
 
 	// SmartMedia slot (firmware 8c122a38-8c130b90, task SMD): data port 0xB8080000, write-only control latch
 	// 0xB80C0000 (bit 0 card selected, bit 2 ALE, bit 3 CLE, bit 5 card power; bit 4 cleared before power-up),
@@ -102,6 +109,7 @@ private:
 	void smc_ctl_w(u8 data);
 	required_ioport_array<11> m_rows;
 	required_ioport m_config;
+	required_ioport m_panel;
 
 	// MIDI lines at 31250 baud (8N1): MAME's MIDI ports work bit by bit, the SCIF models byte by byte.
 	// MIDI IN -> SCIF1 receive; SCIF1 transmit -> MIDI OUT A; SCIF2 transmit -> MIDI OUT B.
@@ -118,6 +126,7 @@ private:
 	output_finder<0xa1> m_leds;      // LED code = latch * 16 + bit (yamaha-rs7000 led_codes.tsv), 0xA0 = EFFECT
 	output_finder<4> m_digits;       // 7-segment displays (LED codes 0x30-0x67, segments a-g + dot)
 	output_finder<32> m_knobout;     // knob positions, for the layout
+	output_finder<> m_effsel_out;    // position of the MASTER EFFECT type selector, for the layout
 
 	// panel: key matrix and LEDs
 	u16 m_sw_row = 0;
@@ -146,7 +155,7 @@ private:
 	//   ch6: 6 / 14 / 22 Control Knob 1 / 2 / 3 (master effect), ch7: 7 Control Knob 4. Other slots unused.
 	u8 m_adcsr = 0, m_adcr = 0;
 	u8 m_knob[32];
-	// port C data: bits 7-6 knob multiplexer select, bit 5 EFFECT LED, bit 4 DREQ gate, bit 0 input (switch code
+	// port C data: bits 7-6 knob multiplexer select, bit 5 EFFECT LED (0 = lit), bit 4 DREQ gate, bit 0 input (switch code
 	// 0x59). MAME's stub does not read back what was written, so it is kept here
 	u8 m_pcdr = 0;
 	// bits 3-1 are inputs from the SmartMedia slot: card inserted, busy (the NAND model is never busy), writable
@@ -157,6 +166,13 @@ private:
 		return (m_pcdr & 0xf0) | ((conf & 0x02) ? 0x08 : 0x00) | ((conf & 0x04) ? 0x00 : 0x02);
 	}
 	void pcdr_w(u8 data) { m_pcdr = data; }
+	// port D data: bit 3 board enable (set by main), bit 0 input = [EFFECT ON/OFF] switch, code 0x58 (8c05bc2c)
+	u8 m_pddr = 0;
+	u8 pddr_r() { return (m_pddr & 0xfe) | (m_panel->read() & 0x01); }
+	void pddr_w(u8 data) { m_pddr = data; }
+	// MASTER EFFECT type selector: an 8-position rotary switch on row 9 of the key matrix (codes 0x48-0x4F,
+	// ISOLATION ... SLICE), one contact always closed. Set by the panel layout through panel_w (kind 4)
+	u8 m_effsel = 0;
 	u8 ad_data_r(offs_t offset)
 	{
 		int mux = (m_pcdr >> 6) & 3;
@@ -170,7 +186,8 @@ private:
 	u8 pfdr_r();
 
 	// Service port for the panel layout script (area 7, MAGIC + 0x10): 32-bit writes, (kind << 24) | (index << 16)
-	// | value: kind 1 = encoder steps (signed 16 bit), kind 2 = knob position (0-255), kind 3 = knob steps.
+	// | value: kind 1 = encoder steps (signed 16 bit), kind 2 = knob position (0-255), kind 3 = knob steps,
+	// kind 4 = effect type selector position (0-7).
 	void panel_w(u32 data);
 	u8 ad_ctrl_r(offs_t offset) { return offset ? m_adcr : (m_adcsr | 0x80); }   // ADF = 1: conversion done
 	void ad_ctrl_w(offs_t offset, u8 data) { if (offset) m_adcr = data; else m_adcsr = data & 0x7f; }
@@ -288,25 +305,63 @@ private:
 	void scsi_reset();
 	bool scsi_irq() const;
 
-	// SWP30B tone generator register file (0x14000000, 64 slots x 64 registers of 16 bits). Not emulated yet as a
-	// sound chip (MAME's swp30 needs the chip's internal sine table, not available): registers are stored, and the
-	// wave memory access engine (slot registers 0x0E/0x0F of slots 2-5) is emulated for the firmware's protocol:
+	// SWP30B tone generator (0x14000000, 64 slots x 64 registers of 16 bits): MAME's swp30 device (it needs its
+	// internal quarter-sine table sin-table.bin in the rom path). Its wave memory is m_wave below. Overridden here:
+	// the wave memory access engine (slot registers 0x0E/0x0F of slots 2-5), emulated for the firmware's protocol:
 	//   0x11C/0x11E address (32-bit words), 0x19C/0x19E count, 0x21C command (0x5000 write, 0x9000 read burst),
 	//   0x21E status, 0x29C/0x29E data (high/low; a write is committed on the low half, a read advances on it).
 	u16 m_tg[0x1000] = {};
 	u32 m_wv_adr = 0, m_wv_size = 0, m_wv_val = 0;
 	u16 m_wv_cmd = 0;
-	std::map<u32, std::vector<u32>> m_wave;   // sparse wave memory, 64K-word pages; mask ROMs not dumped (read 0)
-	u32 wave_rd(u32 a) { auto p = m_wave.find(a >> 16); return p == m_wave.end() ? 0 : p->second[a & 0xffff]; }
-	void wave_wr(u32 a, u32 d) { auto &p = m_wave[a >> 16]; if (p.empty()) p.resize(0x10000); p[a & 0xffff] = d; }
+	// sparse wave memory: 32M words of 32 bits (25-bit word address, as the SWP30 sees it), 64K-word pages.
+	// The mask ROMs are not dumped (read 0); samples loaded from the SmartMedia land here through engine "A".
+	std::vector<std::unique_ptr<u32[]>> m_wave;
+	u32 wave_rd(u32 a)
+	{
+		a &= 0x1ffffff;
+		if (a < m_vpcm.size()) return m_vpcm[a];
+		auto &p = m_wave[a >> 16];
+		return p ? p[a & 0xffff] : 0;
+	}
+	// Virtual wave ROM (roms/rs7000/vrom.bin, made by scripts/vrom_rs7k.py from vrom/): PCM placed from word 0 of
+	// the ROM area, and for each wave ROM address used by the preset drum kits the sample that replaces it.
+	// The firmware's addresses come from its wave tables (0x803272E0 / 0x803156F4), so the voice parameters stay
+	// the firmware's: only address, length, loop and pitch of the slot are changed at key-on.
+	struct vrom_entry { u32 start, len; u16 pitch; };
+	std::vector<u32> m_vpcm;
+	std::unordered_map<u32, vrom_entry> m_vmap;
+	void vrom_load();
+	bool vrom_remap(address_space &sp, int ch);
+	void wave_wr(u32 a, u32 d)
+	{
+		a &= 0x1ffffff;
+		auto &p = m_wave[a >> 16];
+		if (!p) p = std::make_unique<u32[]>(0x10000);   // value-initialised: zeros
+		p[a & 0xffff] = d;
+	}
+	void wave_half_wr(u32 h, u16 d)   // h = 16-bit position: word h/2, low half first (as the SWP30 reads 16-bit samples)
+	{
+		u32 v = wave_rd(h >> 1);
+		v = (h & 1) ? (v & 0x0000ffff) | (u32(d) << 16) : (v & 0xffff0000) | d;
+		wave_wr(h >> 1, v);
+	}
+	u32 swp30_wave_r(offs_t offset) { return wave_rd(offset); }
+	void swp30_wave_map(address_map &map) ATTR_COLD;
 	u16 tg_r(offs_t offset);
 	void tg_w(offs_t offset, u16 data);
+	template<int R> u16 tgo_r() { return tg_r(R >> 1); }
+	template<int R> void tgo_w(u16 data) { tg_w(R >> 1, data); }
 
 	// Second window of /CS5 (0x14040000): wave/sample transfer engine "A" and effect registers (reference/08-hardware.md
 	// 5.2). Registers are stored; transfers complete at once (the current position 0x33C/0x33E reads past any end).
 	u16 m_asic2[0x400] = {};
 	// 0x7FE: status of the sample upload FIFOs (data words to 0x61C / 0x61E, loader 8c1859d4): bits 13 / 9 = FIFO
 	// full, bits 12 / 8 = transfer done. Transfers complete at once, so the FIFOs are always empty and done.
+	// Sample upload (loader 8c1859d0, mode 1 = channel 1, 2 = channel 2, 3 = both interleaved): 0x204 mode, wave
+	// address 0x23C/0x23E (ch 1) or 0x27C/0x27E (ch 2, 16-bit units in the sample RAM), size in 32-bit words 0x25C/0x25E or 0x29C/0x29E,
+	// 0x206 = 0x100 start / 0 end, then 16-bit samples to the FIFO 0x61C (ch 1) / 0x61E (ch 2). Here every FIFO
+	// write goes straight into m_wave, two samples per word, low half first.
+	u32 m_wa_pos[2] = {};   // current 16-bit position of each channel
 	u16 asic2_r(offs_t offset)
 	{
 		offset &= 0x3ff;
@@ -314,7 +369,32 @@ private:
 		if (offset == 0x7fe >> 1) return 0x1100;
 		return m_asic2[offset];
 	}
-	void asic2_w(offs_t offset, u16 data) { m_asic2[offset & 0x3ff] = data; }
+	void asic2_w(offs_t offset, u16 data)
+	{
+		offset &= 0x3ff;
+		m_asic2[offset] = data;
+		switch (offset)
+		{
+		case 0x23e >> 1: case 0x27e >> 1:
+		{
+			int ch = offset == 0x27e >> 1;
+			// in 16-bit units from the start of the sample RAM, which the SWP30 sees at word 0x1000000 (the
+			// first sample uploaded by 01BIGBT4.R3A, at 0, is keyed on at 0x1000000; the next at 0xD8 after 0x6C words)
+			u32 adr = ((u32(m_asic2[offset - 1]) << 16) | data) & 0x1ffffff;
+			m_wa_pos[ch] = (0x1000000 << 1) + adr;
+			break;
+		}
+		case 0x25e >> 1: case 0x29e >> 1:
+		{
+			int ch = offset == 0x29e >> 1;
+			KLOG(LOG_WAVE, "wave A%d: upload word %07x%s, words %x\n", ch + 1, m_wa_pos[ch] >> 1, (m_wa_pos[ch] & 1) ? ".5" : "",
+					(u32(m_asic2[offset - 1]) << 16) | data);
+			break;
+		}
+		case 0x61c >> 1: wave_half_wr(m_wa_pos[0]++, data); break;
+		case 0x61e >> 1: wave_half_wr(m_wa_pos[1]++, data); break;
+		}
+	}
 
 	// The two MIDI serial ports: SCIF1 (the "IrDA" channel, 0x04000140) and SCIF2 (0x04000150). In MAME the first
 	// one is only a register stub and the second has no interrupts, so both are emulated here. Transmission is
@@ -488,8 +568,82 @@ const char *rs7000_state::svc_name(s32 code)
 enum : s32 { E_OK = 0, E_NOMEM = -10, E_NOSPT = -17, E_PAR = -33, E_ID = -35, E_NOEXS = -52, E_OBJ = -63,
 	E_CTX = -69, E_TMOUT = -85 };
 
+void rs7000_state::vrom_load()
+{
+	emu_file f(machine().options().media_path(), OPEN_FLAG_READ);
+	if (f.open("rs7000/vrom.bin"))
+	{
+		osd_printf_info("rs7000: no roms/rs7000/vrom.bin (scripts/vrom_rs7k.py): preset voices are silent\n");
+		return;
+	}
+	std::vector<u8> b(f.size());
+	if (f.read(b.data(), b.size()) != b.size() || b.size() < 16 || memcmp(b.data(), "RS7KVROM", 8))
+		return;
+	auto be32 = [&b](size_t o) { return u32(b[o]) << 24 | u32(b[o + 1]) << 16 | u32(b[o + 2]) << 8 | b[o + 3]; };
+	const u32 n = be32(8), words = be32(12);
+	size_t o = 16;
+	if (b.size() < o + n * 16 + size_t(words) * 4 || words > 0x0f00000)   // below the area of the memory test
+		return;
+	for (u32 i = 0; i < n; i++, o += 16)
+		m_vmap[be32(o)] = vrom_entry{ be32(o + 4), be32(o + 8), u16(be32(o + 12) >> 16) };
+	m_vpcm.resize(words);
+	for (u32 i = 0; i < words; i++, o += 4)
+		m_vpcm[i] = be32(o);
+	osd_printf_info("rs7000: virtual wave ROM, %u wave addresses, %u words\n", n, words);
+}
+
+// slot registers: 0x11 pitch (+0x22), 0x12/0x13 start (+0x24: bit 30 = one shot, low 24 bits = samples before the
+// address), 0x14/0x15 loop (+0x28: bit 31 = reverse, bits 30-24 fine tune, low 24 bits = loop length),
+// 0x16/0x17 address (+0x2C: bits 31-30 format, 29-27 scale, 24-0 word address of the loop point)
+bool rs7000_state::vrom_remap(address_space &sp, int ch)
+{
+	const offs_t r = 0x14000000 + ch * 0x80;
+	const u32 adr = u32(sp.read_word(r + 0x2c)) << 16 | sp.read_word(r + 0x2e);
+	if ((adr & 0x1ffffff) >= 0x1000000)
+		return false;   // sample RAM: user samples
+	auto it = m_vmap.find(adr & 0x1ffffff);
+	if (it == m_vmap.end())
+		return false;
+	const vrom_entry &e = it->second;
+	const u32 start = u32(sp.read_word(r + 0x24)) << 16 | sp.read_word(r + 0x26);
+	const u32 loop = u32(sp.read_word(r + 0x28)) << 16 | sp.read_word(r + 0x2a);
+	const u16 pitch = sp.read_word(r + 0x22);
+	const bool oneshot = BIT(start, 30);
+	const u32 nadr = e.start + e.len / 2;              // 16-bit format, no scaling; the sample ends at the loop point
+	const u32 nstart = (start & 0x40000000) | e.len;
+	const u32 nloop = (loop & 0x7f000000) | (oneshot ? 0 : 32);   // then loop on the 64 zero samples that follow
+	sp.write_word(r + 0x2c, nadr >> 16);
+	sp.write_word(r + 0x2e, nadr & 0xffff);
+	sp.write_word(r + 0x24, nstart >> 16);
+	sp.write_word(r + 0x26, nstart & 0xffff);
+	sp.write_word(r + 0x28, nloop >> 16);
+	sp.write_word(r + 0x2a, nloop & 0xffff);
+	sp.write_word(r + 0x22, (pitch & 0xc000) | e.pitch);   // natural pitch of the sample at 44.1 kHz
+	return true;
+}
+
 void rs7000_state::machine_start()
 {
+	m_wave.resize(0x200);   // 512 pages of 64K words
+	vrom_load();
+	// key-on: redirect the voices that point into the missing wave ROM to the virtual ROM (vrom_remap), and trace
+	m_maincpu->space(AS_PROGRAM).install_write_tap(0x14000418, 0x1400041f, "keyon", [this](offs_t, u64 &, u64 mmask) {
+		if (!(mmask & 0xffff0000)) return;   // 0x1400041C (ctrl 0x10, key on), big-endian lanes
+		address_space &sp = m_maincpu->space(AS_PROGRAM);
+		u64 mask = 0;
+		for (int i = 0; i < 4; i++)   // key-on mask, ctrl 0x0C (slots 63-48) to 0x0F (slots 15-0)
+			mask |= u64(sp.read_word(0x14000000 + ((0x40 * ((0x0c + i) >> 1) | 0xe | ((0x0c + i) & 1)) * 2))) << (16 * (3 - i));
+		for (int ch = 0; ch < 64; ch++)
+			if (BIT(mask, ch))
+			{
+				const bool hit = (m_config->read() & 0x10) && vrom_remap(sp, ch);
+				KLOG(LOG_WAVE, "%9.4f keyon %02d adr %04x%04x start %04x%04x loop %04x%04x pitch %04x%s\n", machine().time().as_double(), ch,
+						sp.read_word(0x14000000 + ch * 0x80 + 0x2c), sp.read_word(0x14000000 + ch * 0x80 + 0x2e),
+						sp.read_word(0x14000000 + ch * 0x80 + 0x24), sp.read_word(0x14000000 + ch * 0x80 + 0x26),
+						sp.read_word(0x14000000 + ch * 0x80 + 0x28), sp.read_word(0x14000000 + ch * 0x80 + 0x2a),
+						sp.read_word(0x14000000 + ch * 0x80 + 0x22), hit ? " (vrom)" : "");
+			}
+	});
 	address_space &space = m_maincpu->space(AS_PROGRAM);
 	// replace MAME's A/D register stubs (0x04000080-0x04000093)
 	space.install_read_handler(0x04000080, 0x0400008f, emu::rw_delegate(*this, FUNC(rs7000_state::ad_data_r)));
@@ -499,6 +653,12 @@ void rs7000_state::machine_start()
 	space.install_readwrite_handler(0x04000124, 0x04000124,
 			emu::rw_delegate(*this, FUNC(rs7000_state::pcdr_r)), emu::rw_delegate(*this, FUNC(rs7000_state::pcdr_w)));
 	save_item(NAME(m_pcdr));
+	// port D data (EFFECT ON/OFF switch)
+	space.install_readwrite_handler(0x04000126, 0x04000126,
+			emu::rw_delegate(*this, FUNC(rs7000_state::pddr_r)), emu::rw_delegate(*this, FUNC(rs7000_state::pddr_w)));
+	save_item(NAME(m_pddr));
+	save_item(NAME(m_effsel));
+	m_effsel_out = m_effsel;
 	save_item(NAME(m_smctl));
 	// port F data (encoders)
 	space.install_read_handler(0x0400012a, 0x0400012a, emu::rw_delegate(*this, FUNC(rs7000_state::pfdr_r)));
@@ -601,7 +761,8 @@ void rs7000_state::machine_reset()
 	std::fill(std::begin(m_asic2), std::end(m_asic2), 0);
 	m_wv_adr = m_wv_size = m_wv_val = 0;
 	m_wv_cmd = 0;
-	m_wave.clear();
+	for (auto &p : m_wave) p.reset();
+	m_wa_pos[0] = m_wa_pos[1] = 0;
 	m_scif[0] = scif_t();
 	m_scif[1] = scif_t();
 	m_rx_bit = -1;
@@ -1755,6 +1916,7 @@ void rs7000_state::panel_w(u32 data)
 	case 1: if (index < 4) m_enc_pending[index] += value; break;
 	case 2: if (index < 32) m_knob[index] = std::clamp<int>(value, 0, 255); break;
 	case 3: if (index < 32) m_knob[index] = std::clamp<int>(m_knob[index] + value, 0, 255); break;
+	case 4: m_effsel = value & 7; m_effsel_out = m_effsel; break;
 	}
 	if ((kind == 2 || kind == 3) && index < 32)
 		m_knobout[index] = m_knob[index];
@@ -1765,7 +1927,7 @@ u8 rs7000_state::sw_in_r()
 	u8 data = 0;
 	for (int r = 0; r < 11; r++)
 		if (BIT(m_sw_row, r))
-			data |= m_rows[r]->read();
+			data |= (r == 9) ? (1 << m_effsel) : m_rows[r]->read();
 	return data;
 }
 
@@ -1781,7 +1943,7 @@ TIMER_CALLBACK_MEMBER(rs7000_state::led_update)
 		if (w >= 3 && w <= 6)
 			m_digits[w - 3] = v & 0xff;   // segments a..g, dot
 	}
-	m_leds[0xa0] = BIT(m_pcdr, 5);   // EFFECT LED on PCDR bit 5
+	m_leds[0xa0] = BIT(m_pcdr, 5) ^ 1;   // EFFECT LED on PCDR bit 5, active low (led_on 8c03c840 -> 8c03d6a8 clears it)
 }
 
 u16 rs7000_state::lcd_r(offs_t offset)
@@ -1810,7 +1972,18 @@ void rs7000_state::map(address_map &map)
 	map(0x10000000, 0x1003ffff).rw(FUNC(rs7000_state::cs4_r), FUNC(rs7000_state::cs4_w));
 
 	// /CS5: eight 256 KB slots, 16-bit
-	map(0x14000000, 0x14001fff).mirror(0x3e000).rw(FUNC(rs7000_state::tg_r), FUNC(rs7000_state::tg_w));   // SWP30B
+	// SWP30B: MAME's swp30, with the wave access engine, the free-running counter and the busy bits of the driver
+	map(0x14000000, 0x14001fff).m(m_swp30, FUNC(swp30_device::map));
+	map(0x1400011c, 0x1400011d).rw(FUNC(rs7000_state::tgo_r<0x11c>), FUNC(rs7000_state::tgo_w<0x11c>));
+	map(0x1400011e, 0x1400011f).rw(FUNC(rs7000_state::tgo_r<0x11e>), FUNC(rs7000_state::tgo_w<0x11e>));
+	map(0x1400019c, 0x1400019d).rw(FUNC(rs7000_state::tgo_r<0x19c>), FUNC(rs7000_state::tgo_w<0x19c>));
+	map(0x1400019e, 0x1400019f).rw(FUNC(rs7000_state::tgo_r<0x19e>), FUNC(rs7000_state::tgo_w<0x19e>));
+	map(0x1400021c, 0x1400021d).rw(FUNC(rs7000_state::tgo_r<0x21c>), FUNC(rs7000_state::tgo_w<0x21c>));
+	map(0x1400021e, 0x1400021f).rw(FUNC(rs7000_state::tgo_r<0x21e>), FUNC(rs7000_state::tgo_w<0x21e>));
+	map(0x1400029c, 0x1400029d).rw(FUNC(rs7000_state::tgo_r<0x29c>), FUNC(rs7000_state::tgo_w<0x29c>));
+	map(0x1400029e, 0x1400029f).rw(FUNC(rs7000_state::tgo_r<0x29e>), FUNC(rs7000_state::tgo_w<0x29e>));
+	map(0x1400061e, 0x1400061f).r(FUNC(rs7000_state::tgo_r<0x61e>));
+	map(0x1400101e, 0x1400101f).r(FUNC(rs7000_state::tgo_r<0x101e>));
 	map(0x14040000, 0x140407ff).mirror(0x3f800).rw(FUNC(rs7000_state::asic2_r), FUNC(rs7000_state::asic2_w));   // wave transfer / effects
 	map(0x14080000, 0x14080003).rw(FUNC(rs7000_state::lcd_r), FUNC(rs7000_state::lcd_w));         // SED1335
 	map(0x140c0000, 0x140c003f).mirror(0x3ffc0).rw(FUNC(rs7000_state::scsi_r), FUNC(rs7000_state::scsi_w));   // SCSI
@@ -1909,6 +2082,15 @@ void rs7000_state::rs7000(machine_config &config)
 	m_lcdc->set_addrmap(0, &rs7000_state::lcdc_map);
 
 	SPEAKER(config, "speaker", 2).front();
+	SWP30(config, m_swp30);
+	m_swp30->set_addrmap(AS_DATA, &rs7000_state::swp30_wave_map);
+	m_swp30->add_route(0, "speaker", 1.0, 0);
+	m_swp30->add_route(1, "speaker", 1.0, 1);
+}
+
+void rs7000_state::swp30_wave_map(address_map &map)
+{
+	map(0x0000000, 0x1ffffff).r(FUNC(rs7000_state::swp30_wave_r));
 }
 
 static INPUT_PORTS_START( rs7000 )
@@ -1995,15 +2177,8 @@ static INPUT_PORTS_START( rs7000 )
 	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("<<") PORT_CODE(KEYCODE_LEFT)   // 45
 	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME(">>") PORT_CODE(KEYCODE_RIGHT)   // 46
 	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)   // 47: scanned, no switch
-	PORT_START("ROW9")
-	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("ISOLAT")   // 48
-	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D-FILTR")   // 49
-	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("CTRL DL")   // 4a
-	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("MULTI C")   // 4b
-	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("RING MD")   // 4c
-	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("V-DIST")   // 4d
-	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("LO-FI")   // 4e
-	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SLICE")   // 4f
+	PORT_START("ROW9")   // 48-4f: MASTER EFFECT type selector (rotary switch), from the layout (m_effsel)
+	PORT_BIT(0xff, IP_ACTIVE_HIGH, IPT_UNUSED)
 	PORT_START("ROW10")
 	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("PORT TP")   // 50
 	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("WAVE")   // 51
@@ -2013,6 +2188,9 @@ static INPUT_PORTS_START( rs7000 )
 	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SAMP ED")   // 55
 	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("STANDBY")   // 56
 	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TYPE")   // 57
+
+	PORT_START("PANEL")   // off-matrix switches
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("EFFECT ON/OFF") PORT_CODE(KEYCODE_E)   // 58, PDDR bit 0
 
 	PORT_START("CONFIG")
 	PORT_CONFNAME(0x01, 0x01, "Idle task speedup")
@@ -2027,6 +2205,9 @@ static INPUT_PORTS_START( rs7000 )
 	PORT_CONFNAME(0x08, 0x08, "Preset phrases (style ROM not dumped)")
 	PORT_CONFSETTING(0x00, "Played from the ROM")
 	PORT_CONFSETTING(0x08, "Empty tracks")
+	PORT_CONFNAME(0x10, 0x10, "Virtual wave ROM (roms/rs7000/vrom.bin)")
+	PORT_CONFSETTING(0x00, DEF_STR(Off))
+	PORT_CONFSETTING(0x10, DEF_STR(On))
 INPUT_PORTS_END
 
 // Flash images rebuilt from the OS 1.22 update file 0532OS_.PGM by scripts/pgm2mame.py
@@ -2045,4 +2226,4 @@ ROM_END
 
 } // anonymous namespace
 
-SYST( 2000, rs7000, 0, 0, rs7000, rs7000, rs7000_state, empty_init, "Yamaha", "RS7000 (OS 1.22)", MACHINE_NO_SOUND | MACHINE_NOT_WORKING )
+SYST( 2000, rs7000, 0, 0, rs7000, rs7000, rs7000_state, empty_init, "Yamaha", "RS7000 (OS 1.22)", MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING )

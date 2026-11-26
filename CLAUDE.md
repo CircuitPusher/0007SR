@@ -36,6 +36,9 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   del gruppo FB) sceglie il campione piu' simile della libreria DRUMCMN.R3P (categoria + epoca: Analog 70/80/90 ->
   CR-78/707, 808, 909; "Reverse" = campione rovesciato), piu' lo StandKit GM (127). Scrive `vrom/vrom.json` e
   `vrom/samples/*.wav` (23 MB, campioni di terzi: non redistribuire). La GUI la usa (MIXER > VOICE, canale 10).
+- `scripts/vrom_rs7k.py <PGM>`: ROM d'onda virtuale per il driver MAME (`MAME/roms/rs7000/vrom.bin`, da vrom/: non
+  redistribuire): forma d'onda dei kit preset -> campione vrom, dalle tabelle del firmware (EMULAZIONE.md passo 13).
+  Il driver vuole anche `MAME/roms/rs7000/sin-table.bin` (tabella interna dello SWP30 di MAME, CRC 4305f63c).
 - `scripts/pgm2elf.py <PGM> <ELF>`: incapsula i blocchi A e B in un ELF SuperH big-endian (Ghidra lo importa come
   SuperH4:BE:32). `Firmware/rs7000_os122.elf` e' derivato da Yamaha: non redistribuire. (REA non supporta SuperH.)
 - **`scripts/gdecomp.sh`: decompilazione su richiesta senza GUI** (Ghidra headless sull'ELF, progetto
