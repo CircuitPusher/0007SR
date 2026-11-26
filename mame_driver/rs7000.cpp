@@ -39,7 +39,8 @@
 
 #define LOG_IO    (1U << 1)   // accesses to the not-yet-emulated windows
 #define LOG_FLASH (1U << 2)   // writes to the flash
-#define VERBOSE (LOG_IO | LOG_FLASH)
+#define LOG_KERN  (1U << 3)   // kernel replacement: boot, trapa #31, exceptions, interrupts
+#define VERBOSE (LOG_IO | LOG_FLASH | LOG_KERN)
 #include "logmacro.h"
 
 
@@ -63,6 +64,27 @@ private:
 	void map(address_map &map) ATTR_COLD;
 	void lcdc_map(address_map &map) ATTR_COLD;
 	void palette_init(palette_device &palette) ATTR_COLD;
+	void machine_start() override ATTR_COLD;
+	void machine_reset() override ATTR_COLD;
+
+	// SH7709 A/D converter (only a register stub in MAME): conversions end at once, values at mid-scale.
+	// Panel sliders/knobs go through it (and an analog multiplexer); real inputs to be added.
+	u8 m_adcsr = 0, m_adcr = 0;
+	u8 ad_data_r(offs_t offset) { return (offset & 2) ? 0x00 : 0x80; }   // ADDRxH = 0x80, ADDRxL = 0x00
+	u8 ad_ctrl_r(offs_t offset) { return offset ? m_adcr : (m_adcsr | 0x80); }   // ADF = 1: conversion done
+	void ad_ctrl_w(offs_t offset, u8 data) { if (offset) m_adcr = data; else m_adcsr = data & 0x7f; }
+
+	// Kernel replacement. The real kernel (flash 0x00000-0x1FFFF) is not available: at reset we do what it would
+	// have done before starting the OS (copy block A to RAM, set up registers) and install exception stubs
+	// that report to the driver through a "magic" port in the unused area 7.
+	static constexpr u32 KERN_VBR   = 0x8c000000;  // kernel RAM 0x8C000000-0x8C00FFFF, unused by the OS
+	static constexpr u32 KERN_STACK = 0x8c00f000;  // stack for main (the kernel's initial task)
+	static constexpr u32 OS_ENTRY   = 0x8c010040;  // main
+	static constexpr u32 MAGIC      = 0x1c000000;  // area 7, never used by the RS7000
+	void magic_w(offs_t offset, u32 data);
+	void kernel_svc();
+	void kernel_stop(const char *why);
+	static const char *svc_name(s32 code);
 
 	// /CS5 and /CS6 slots that are not emulated yet: log every access
 	template <int Slot> u16 cs5_r(offs_t offset, u16 mem_mask);
@@ -134,6 +156,146 @@ void rs7000_state::flash_w(offs_t offset, u16 data, u16 mem_mask)
 	LOGMASKED(LOG_FLASH, "%08x: write FLASH     %08x = %04x & %04x\n", m_maincpu->pc(), offset * 2, data, mem_mask);
 }
 
+// uITRON 3.0 service codes used by the OS (r0 of trapa #31); names from yamaha-rs7000 reference/02-os-architecture.md
+const char *rs7000_state::svc_name(s32 code)
+{
+	switch (code)
+	{
+	case -7:   return "unl_cpu";
+	case -8:   return "loc_cpu";
+	case -14:  return "ref_cfg";
+	case -17:  return "cre_tsk";
+	case -20:  return "ref_tsk";
+	case -22:  return "ext_tsk";
+	case -23:  return "sta_tsk";
+	case -24:  return "get_tid";
+	case -27:  return "chg_pri";
+	case -28:  return "rot_rdq";
+	case -33:  return "sus_tsk";
+	case -35:  return "rsm_tsk";
+	case -37:  return "tslp_tsk";   // by uITRON 3.0 numbering (slp_tsk + 1); seen with r4 = 3 (ms) in SCSI polling
+	case -53:  return "wai_sem";    // by numbering; called from the wai_sem wrapper 8c015cf0
+	case -38:  return "slp_tsk";
+	case -39:  return "wup_tsk";
+	case -41:  return "cre_flg";
+	case -44:  return "ref_flg";
+	case -46:  return "wai_flg";
+	case -48:  return "set_flg";
+	case -49:  return "cre_sem";
+	case -52:  return "ref_sem";
+	case -55:  return "sig_sem";
+	case -65:  return "def_int";
+	case -84:  return "get_tim";
+	case -85:  return "dly_tsk";
+	case 0x74: return "ref_mpl";
+	case 0x77: return "cre_mpl";
+	default:   return "?";
+	}
+}
+
+void rs7000_state::machine_start()
+{
+	// replace MAME's A/D register stubs (0x04000080-0x04000093)
+	address_space &space = m_maincpu->space(AS_PROGRAM);
+	space.install_read_handler(0x04000080, 0x0400008f, emu::rw_delegate(*this, FUNC(rs7000_state::ad_data_r)));
+	space.install_readwrite_handler(0x04000090, 0x04000093,
+			emu::rw_delegate(*this, FUNC(rs7000_state::ad_ctrl_r)), emu::rw_delegate(*this, FUNC(rs7000_state::ad_ctrl_w)));
+
+	save_item(NAME(m_adcsr));
+	save_item(NAME(m_adcr));
+}
+
+void rs7000_state::machine_reset()
+{
+	address_space &space = m_maincpu->space(AS_PROGRAM);
+
+	// block A: flash 0x020000-0x1FFFFF -> SDRAM 0x0C010000 (runs at 0x8C010000)
+	for (u32 a = 0x020000; a < 0x200000; a += 4)
+		space.write_dword(0x0c010000 + a - 0x020000, space.read_dword(a));
+
+	// boot code the kernel leaves for main (0 = normal start; 1 Test Program, 2 Factory Set, 0x0100-0x0A00 Auto-Load)
+	space.write_word(0x0c01003e, 0x0000);
+
+	// exception stubs: general exceptions (VBR+0x100, trapa included) and interrupts (VBR+0x600).
+	// Each one: mov.l @(lit,pc),r0 ; mov.l r0,@r0 ; rte ; nop ; .long magic+n  (r0 is bank 1 here)
+	auto stub = [&space](u32 at, u32 magic)
+	{
+		u32 p = at & 0x1fffffff;
+		space.write_word(p + 0, 0xd001);   // mov.l @(4,pc),r0  -> literal at at+8
+		space.write_word(p + 2, 0x2002);   // mov.l r0,@r0
+		space.write_word(p + 4, 0x002b);   // rte
+		space.write_word(p + 6, 0x0009);   // nop (delay slot)
+		space.write_dword(p + 8, magic);
+	};
+	stub(KERN_VBR + 0x100, 0xa0000000 | (MAGIC + 0));
+	stub(KERN_VBR + 0x400, 0xa0000000 | (MAGIC + 4));   // TLB miss (MMU is off: should never happen)
+	stub(KERN_VBR + 0x600, 0xa0000000 | (MAGIC + 8));
+
+	m_maincpu->set_state_int(SH4_VBR, KERN_VBR);
+	m_maincpu->set_state_int(SH4_R15, KERN_STACK);
+	m_maincpu->set_state_int(SH_SR, 0x400000f0);   // privileged, register bank 0, interrupts masked (I=15)
+	m_maincpu->set_state_int(SH4_PC, OS_ENTRY);
+	LOGMASKED(LOG_KERN, "kernel: block A copied, start at %08x, VBR %08x, SP %08x\n", OS_ENTRY, KERN_VBR, KERN_STACK);
+}
+
+void rs7000_state::kernel_stop(const char *why)
+{
+	LOGMASKED(LOG_KERN, "kernel: STOP (%s) at %08x, SR %08x\n", why,
+			u32(m_maincpu->state_int(SH4_SPC)), u32(m_maincpu->state_int(SH4_SSR)));
+	m_maincpu->suspend(SUSPEND_REASON_DISABLE, true);
+}
+
+void rs7000_state::magic_w(offs_t offset, u32 data)
+{
+	address_space &space = m_maincpu->space(AS_PROGRAM);
+	switch (offset)
+	{
+	case 0: // general exception
+	{
+		u32 expevt = space.read_dword(0xffffffd4);
+		if (expevt == 0x160)
+			kernel_svc();
+		else
+		{
+			LOGMASKED(LOG_KERN, "kernel: exception EXPEVT %03x\n", expevt);
+			kernel_stop("exception");
+		}
+		break;
+	}
+	case 1:
+		kernel_stop("TLB miss");
+		break;
+	case 2: // interrupt
+		LOGMASKED(LOG_KERN, "kernel: interrupt INTEVT %03x INTEVT2 %03x\n", space.read_dword(0xffffffd8), space.read_dword(0x04000000));
+		kernel_stop("interrupt, not handled yet");
+		break;
+	}
+}
+
+// trapa #31: service code in r0, parameters in r4-r7 (bank 0, the caller's registers), error code back in r0
+void rs7000_state::kernel_svc()
+{
+	u32 tra = m_maincpu->space(AS_PROGRAM).read_dword(0xffffffd0);
+	s32 code = s32(m_maincpu->state_int(SH4_R0_BK0));
+	if (code < -128 || code > 127)   // cre_mpl is loaded with mov.w (0xff77): keep the low byte, 0x77
+		code = u8(code);
+	u32 r4 = m_maincpu->state_int(SH4_R4_BK0);
+	u32 r5 = m_maincpu->state_int(SH4_R5_BK0);
+	u32 r6 = m_maincpu->state_int(SH4_R6_BK0);
+	u32 r7 = m_maincpu->state_int(SH4_R7_BK0);
+	u32 pc = m_maincpu->state_int(SH4_SPC);
+
+	LOGMASKED(LOG_KERN, "trapa #%02x %4d %-8s r4=%08x r5=%08x r6=%08x r7=%08x  from %08x\n",
+			tra >> 2, code, svc_name(code), r4, r5, r6, r7, pc);
+
+	if (code == -22) // ext_tsk: main ends
+	{
+		kernel_stop("ext_tsk");
+		return;
+	}
+	m_maincpu->set_state_int(SH4_R0_BK0, 0);   // E_OK (not implemented yet: every call "succeeds")
+}
+
 u16 rs7000_state::lcd_r(offs_t offset)
 {
 	u8 v = offset ? m_lcdc->data_r() : m_lcdc->status_r();
@@ -178,6 +340,9 @@ void rs7000_state::map(address_map &map)
 	map(0x18140000, 0x1817ffff).rw(FUNC(rs7000_state::cs6_r<5>), FUNC(rs7000_state::cs6_w<5>));    // AIEB expansion
 	map(0x18180000, 0x181bffff).rw(FUNC(rs7000_state::cs6_r<6>), FUNC(rs7000_state::cs6_w<6>));
 	map(0x181c0000, 0x181fffff).rw(FUNC(rs7000_state::cs6_r<7>), FUNC(rs7000_state::cs6_w<7>));
+
+	// area 7: not used by the RS7000; port for the kernel replacement's exception stubs
+	map(MAGIC, MAGIC + 0xf).w(FUNC(rs7000_state::magic_w));
 }
 
 void rs7000_state::lcdc_map(address_map &map)

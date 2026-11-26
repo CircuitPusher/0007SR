@@ -28,7 +28,17 @@ tecnici in SPEC 5d.
    ogni accesso (`-log`). Mappa degli slot dal repo yamaha-rs7000 (`reference/08-hardware.md`).
    Verificato: `-verifyroms` OK; senza kernel la CPU parte dalla flash vuota e arriva a 0x020000 (inizio del
    blocco A), quindi ROM e ordine dei byte sono giusti. Attenzione: senza kernel il log cresce di GB al minuto.
-3. Avvio senza kernel: blocco A in RAM a 0x8C010000, stack e SR impostati, partenza da `8c010040`.
+3. **Fatto** (2026-11-26): avvio senza kernel. Al reset il driver copia il blocco A (flash 0x020000) in RAM a
+   0x8C010000, scrive il codice di avvio 0 a 0x8C01003E, imposta VBR 0x8C000000, SP 0x8C00F000, SR 0x400000F0
+   (privilegiato, interrupt mascherati) e parte da `8c010040`. Stub SH a VBR+0x100/0x400/0x600 che scrivono su una
+   porta "magica" in area 7 (0x1C000000): il driver legge EXPEVT/TRA, registra ogni `trapa #31` (codice e r4-r7
+   del banco 0) e risponde E_OK; `ext_tsk`, altre eccezioni e interrupt fermano la CPU. A/D minimo (conversione
+   immediata, valori a meta' scala) al posto dello stub di MAME.
+   **Risultato:** la console stampa le prime 19 righe della trascrizione originale, da `[CNS] cns start!` a
+   `init EMIDOS` (piu' `[SPM] SRAM is destroyed!` / `Factory Set!`, normale con SRAM vuota). Poi l'OS interroga
+   il controller SCSI (registro 0x140C0016) in un ciclo di `tslp_tsk(3)`: serve il tempo nel kernel (passo 4) e
+   una risposta del controller SCSI. Nuovi codici: -37 `tslp_tsk`, -53 `wai_sem` (per numerazione uITRON 3.0).
+   Per leggere la console finche' manca il passo 5: estrarre le scritture `SCTDR` da `error.log`.
 4. Kernel finto: intercettare `trapa #31` (aggancio nel core o routine SH a VBR+0x100 che scrive su un indirizzo
    magico), all'inizio solo log + ritorno 0; poi implementare i servizi man mano (task/scheduler per primo).
 5. Console: catturare la stampa (`8c016024` o SCI0 38400) su log. **Obiettivo della prima versione: prime righe
