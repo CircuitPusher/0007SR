@@ -33,6 +33,7 @@
 #include "machine/nvram.h"
 #include "video/sed1330.h"
 
+#include "emuopts.h"
 #include "emupal.h"
 
 #include <deque>
@@ -150,9 +151,16 @@ private:
 	std::vector<frame_t> m_frames;   // interrupted contexts while handlers run
 	int m_cur = 0;                   // running task, 0 = idle
 	bool m_dsp_off = false;          // loc_cpu
+	attotime m_next_deadline = attotime::never;   // earliest timeout among waiting tasks
 	u32 m_stk_next = STK_BASE;
 	u64 m_svc_count = 0;
 	std::set<u32> m_t29_seen;
+	std::map<u32, u64> m_int_count;   // handler starts per INTEVT (shown by dump_tasks)
+	u64 m_entries = 0;
+	size_t m_max_nest = 0;
+	bool m_stats = false;   // service/interrupt statistics, only with -verbose
+	std::map<s32, u64> m_svc_hist;
+	std::map<u32, u64> m_svc_task, m_svc_pc;
 
 	void magic_w(offs_t offset, u32 data);
 	void kernel_svc();
@@ -170,7 +178,10 @@ private:
 	void save_ctx(sh_ctx &c);
 	void load_ctx(const sh_ctx &c);
 	void load_idle();
-	void set_ret(s32 ercd) { m_maincpu->set_state_int(SH4_R0_BK0, u32(ercd)); }
+	void set_ret(s32 ercd) { m_maincpu->m_sh2_state->m_rbnk[0][0] = u32(ercd); }
+	u32 ureg(int n) { return m_maincpu->m_sh2_state->m_rbnk[0][n]; }   // caller's r0-r7
+	u32 &ssr() { return m_maincpu->m_sh2_state->m_ssr; }
+	u32 spc() { return m_maincpu->m_sh2_state->m_spc; }
 
 	tcb *task(int id) { return (id > 0 && id < int(m_tsk.size()) && m_tsk[id].state != TS_NONE) ? &m_tsk[id] : nullptr; }
 	void rq_add(int id, bool head = false);
@@ -370,6 +381,7 @@ void rs7000_state::machine_start()
 			emu::rw_delegate(*this, FUNC(rs7000_state::sci_r)), emu::rw_delegate(*this, FUNC(rs7000_state::sci_w)));
 
 	m_scsi_timer = timer_alloc(FUNC(rs7000_state::scsi_seltimeout), this);
+	m_stats = machine().options().verbose();
 	machine().add_notifier(MACHINE_NOTIFY_EXIT, machine_notify_delegate(&rs7000_state::dump_tasks, this));
 	m_led_timer = timer_alloc(FUNC(rs7000_state::led_update), this);
 	m_led_timer->adjust(attotime::from_hz(50), 0, attotime::from_hz(50));
@@ -429,6 +441,7 @@ void rs7000_state::machine_reset()
 	m_ready.clear();
 	m_frames.clear();
 	m_dsp_off = false;
+	m_next_deadline = attotime::never;
 	m_stk_next = STK_BASE;
 	m_svc_count = 0;
 	m_sci_ssr = 0x84;
@@ -484,37 +497,58 @@ void rs7000_state::dump_tasks()
 				t.state == TS_WAIT ? wt[t.wait] : "", t.wobj, t.wptn, id == m_cur ? u32(m_maincpu->pc()) : t.ctx.pc, id == m_cur ? u32(m_maincpu->state_int(SH4_PR)) : t.ctx.pr,
 				t.susp ? " suspended" : "");
 	}
+	double secs = now().as_double();
+	osd_printf_verbose("  kernel entries %.0f/s, services %.0f/s\n", m_entries / secs, m_svc_count / secs);
+	for (auto &c : m_int_count)
+		osd_printf_verbose("  interrupt %03x: %.0f/s, level %d\n", c.first, c.second / secs, int_level(c.first));
+	osd_printf_verbose("  IPRA %04x IPRB %04x IPRC %04x IPRD %04x IPRE %04x, max nesting %d\n", rd16(0xfffffee2), rd16(0xfffffee4),
+			rd16(0x04000016), rd16(0x04000018), rd16(0x0400001a), m_max_nest);
+	std::map<s32, u64> top(m_svc_hist.begin(), m_svc_hist.end());
+	for (auto &c : m_svc_task)
+		if (c.second > m_svc_count / 50)
+			osd_printf_verbose("  task %d service %d: %.0f/s\n", c.first >> 16, s16(c.first), c.second / secs);
+	for (auto &c : m_svc_pc)
+		if (c.second > m_svc_count / 50)
+			osd_printf_verbose("  tslp_tsk from %08x: %.0f/s\n", c.first, c.second / secs);
+	for (auto &c : m_svc_hist)
+		if (c.second > m_svc_count / 50)
+			osd_printf_verbose("  service %d %s: %.0f/s\n", c.first, svc_name(c.first), c.second / secs);
 	for (int i = 1; i < int(m_flg.size()); i++)
 		if (m_flg[i].exists)
 			osd_printf_verbose("  flag %2d = %08x\n", i, m_flg[i].ptn);
 }
 
+// Registers are accessed directly in the core's state block (public in MAME's SH core): in exception context the
+// caller's r0-r7 are in bank 0 (m_rbnk[0]); r8-r15, SPC, SSR, PR, GBR and MAC live in memory, never in DRC host
+// registers (only r0-r2 of the current bank, here bank 1, can be).
 void rs7000_state::save_ctx(sh_ctx &c)
 {
+	auto *st = m_maincpu->m_sh2_state;
 	for (int i = 0; i < 8; i++)
-		c.r[i] = m_maincpu->state_int(SH4_R0_BK0 + i);
+		c.r[i] = st->m_rbnk[0][i];
 	for (int i = 8; i < 16; i++)
-		c.r[i] = m_maincpu->state_int(SH4_R0 + i);
-	c.pc = m_maincpu->state_int(SH4_SPC);
-	c.sr = m_maincpu->state_int(SH4_SSR);
-	c.pr = m_maincpu->state_int(SH4_PR);
-	c.gbr = m_maincpu->state_int(SH4_GBR);
-	c.mach = m_maincpu->state_int(SH4_MACH);
-	c.macl = m_maincpu->state_int(SH4_MACL);
+		c.r[i] = st->r[i];
+	c.pc = st->m_spc;
+	c.sr = st->m_ssr;
+	c.pr = st->pr;
+	c.gbr = st->gbr;
+	c.mach = st->mach;
+	c.macl = st->macl;
 }
 
 void rs7000_state::load_ctx(const sh_ctx &c)
 {
+	auto *st = m_maincpu->m_sh2_state;
 	for (int i = 0; i < 8; i++)
-		m_maincpu->set_state_int(SH4_R0_BK0 + i, c.r[i]);
+		st->m_rbnk[0][i] = c.r[i];
 	for (int i = 8; i < 16; i++)
-		m_maincpu->set_state_int(SH4_R0 + i, c.r[i]);
-	m_maincpu->set_state_int(SH4_SPC, c.pc);
-	m_maincpu->set_state_int(SH4_SSR, c.sr & ~(SR_RB | SR_BL));
-	m_maincpu->set_state_int(SH4_PR, c.pr);
-	m_maincpu->set_state_int(SH4_GBR, c.gbr);
-	m_maincpu->set_state_int(SH4_MACH, c.mach);
-	m_maincpu->set_state_int(SH4_MACL, c.macl);
+		st->r[i] = c.r[i];
+	st->m_spc = c.pc;
+	st->m_ssr = c.sr & ~(SR_RB | SR_BL);
+	st->pr = c.pr;
+	st->gbr = c.gbr;
+	st->mach = c.mach;
+	st->macl = c.macl;
 }
 
 void rs7000_state::load_idle()
@@ -549,7 +583,10 @@ s32 rs7000_state::wait_cur(int type, int obj, s32 tmout)
 	t.wobj = obj;
 	t.timed = tmout > 0;
 	if (t.timed)
+	{
 		t.deadline = now() + attotime::from_msec(tmout * TICK_MS);
+		m_next_deadline = std::min(m_next_deadline, t.deadline);
+	}
 	rq_remove(m_cur);
 	return E_OK;   // replaced at release
 }
@@ -575,11 +612,19 @@ void rs7000_state::release(int id, s32 ercd)
 void rs7000_state::process_timeouts()
 {
 	attotime n = now();
+	if (n < m_next_deadline)
+		return;
+	m_next_deadline = attotime::never;
 	for (int id = 1; id < int(m_tsk.size()); id++)
 	{
 		tcb &t = m_tsk[id];
-		if (t.state == TS_WAIT && t.timed && t.deadline <= n)
-			release(id, t.wait == W_DELAY ? E_OK : E_TMOUT);
+		if (t.state == TS_WAIT && t.timed)
+		{
+			if (t.deadline <= n)
+				release(id, t.wait == W_DELAY ? E_OK : E_TMOUT);
+			else
+				m_next_deadline = std::min(m_next_deadline, t.deadline);
+		}
 	}
 }
 
@@ -615,9 +660,12 @@ void rs7000_state::start_handler(u32 intevt)
 		kernel_stop("interrupt without handler");
 		return;
 	}
+	if (m_stats)
+		m_int_count[intevt]++;
 	frame_t f;
 	save_ctx(f.ctx);
 	m_frames.push_back(f);
+	m_max_nest = std::max(m_max_nest, m_frames.size());
 	sh_ctx c = f.ctx;
 	u32 lvl = std::max<u32>(int_level(intevt), (h->second.sr >> 4) & 15);
 	c.pc = h->second.handler;
@@ -669,12 +717,13 @@ void rs7000_state::kernel_exit()
 		}
 	}
 	u32 intevt;
-	if (virtual_int(intevt, m_maincpu->state_int(SH4_SSR)))
+	if (virtual_int(intevt, ssr()))
 		start_handler(intevt);
 }
 
 void rs7000_state::magic_w(offs_t offset, u32 data)
 {
+	m_entries++;
 	switch (offset)
 	{
 	case 0: // general exception
@@ -692,12 +741,12 @@ void rs7000_state::magic_w(offs_t offset, u32 data)
 		case 0x1f: kernel_svc(); break;
 		case 0x1d:          // second service interface (codes 0x80xx in r0): probably kernel-resident services,
 		{                   // not identified yet. Answer "done": first word of the r4 buffer = 0, r0 = 0
-			u32 code = m_maincpu->state_int(SH4_R0_BK0) & 0xffff;
+			u32 code = ureg(0) & 0xffff;
 			if (m_t29_seen.insert(code).second)
 				KLOG(LOG_KERN, "kernel: trapa #29 code %04x r4=%08x r5=%08x r6=%08x from %08x (first use)\n", code,
 						u32(m_maincpu->state_int(SH4_R4_BK0)), u32(m_maincpu->state_int(SH4_R5_BK0)),
 						u32(m_maincpu->state_int(SH4_R6_BK0)), u32(m_maincpu->state_int(SH4_SPC)));
-			wr16(m_maincpu->state_int(SH4_R4_BK0), 0);
+			wr16(ureg(4), 0);
 			set_ret(E_OK);
 			break;
 		}
@@ -713,7 +762,7 @@ void rs7000_state::magic_w(offs_t offset, u32 data)
 			m_frames.pop_back();
 			break;
 		case 0x82:          // task function returned: ext_tsk
-			m_maincpu->set_state_int(SH4_R0_BK0, u32(-22));
+			m_maincpu->m_sh2_state->m_rbnk[0][0] = u32(-22);
 			kernel_svc();
 			break;
 		default:
@@ -810,14 +859,17 @@ void rs7000_state::mpl_check(int id)
 // trapa #31: service code in r0, parameters in r4-r7 (bank 0, the caller's registers), error code back in r0
 void rs7000_state::kernel_svc()
 {
-	s32 code = s32(m_maincpu->state_int(SH4_R0_BK0));
-	u32 r4 = m_maincpu->state_int(SH4_R4_BK0);
-	u32 r5 = m_maincpu->state_int(SH4_R5_BK0);
-	u32 r6 = m_maincpu->state_int(SH4_R6_BK0);
-	u32 r7 = m_maincpu->state_int(SH4_R7_BK0);
-	u32 pc = m_maincpu->state_int(SH4_SPC);
+	s32 code = s32(ureg(0));
+	u32 r4 = ureg(4), r5 = ureg(5), r6 = ureg(6), r7 = ureg(7);
+	u32 pc = spc();
 	int self = in_handler() ? 0 : m_cur;
 	m_svc_count++;
+	if (m_stats)
+	{
+		m_svc_hist[code]++;
+		m_svc_task[(self << 16) | (code & 0xffff)]++;
+		if (code == -37) m_svc_pc[pc]++;
+	}
 
 	KLOG(LOG_SVC, "svc %4d %-12s r4=%08x r5=%08x r6=%08x r7=%08x  task %2d from %08x\n",
 			code, svc_name(code), r4, r5, r6, r7, self, pc);
@@ -1191,11 +1243,11 @@ void rs7000_state::kernel_svc()
 		KLOG(LOG_KERN, "kernel: def_int %03x -> %08x (SR %08x)\n", r4, rd32(r5 + 4), rd32(r5 + 8));
 		break;
 	case -8: // loc_cpu
-		m_maincpu->set_state_int(SH4_SSR, m_maincpu->state_int(SH4_SSR) | 0xf0);
+		ssr() |= 0xf0;
 		if (!in_handler()) m_dsp_off = true;
 		break;
 	case -7: // unl_cpu
-		m_maincpu->set_state_int(SH4_SSR, m_maincpu->state_int(SH4_SSR) & ~0xf0);
+		ssr() &= ~0xf0;
 		if (!in_handler()) m_dsp_off = false;
 		break;
 	case -14: // ref_cfg: nothing useful to report
@@ -1525,6 +1577,9 @@ void rs7000_state::palette_init(palette_device &palette)
 void rs7000_state::rs7000(machine_config &config)
 {
 	SH7709(config, m_maincpu, 20_MHz_XTAL * 4, ENDIANNESS_BIG);
+	// the core derives the peripheral clock from this value, not from the device clock: without it Pphi would be
+	// 50 MHz (SH-4 default) and every TMU interrupt 2.5 times too fast. Clock mode 0: Pphi = 80 / 4 = 20 MHz
+	m_maincpu->set_sh4_clock(80'000'000);
 	m_maincpu->set_addrmap(AS_PROGRAM, &rs7000_state::map);
 
 	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0);

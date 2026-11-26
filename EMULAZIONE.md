@@ -93,6 +93,19 @@ tecnici in SPEC 5d.
    - Diagnostica: con `-verbose`, all'uscita lo stato di ogni task (attesa, oggetto, PC, PR) e dei flag.
    - Prova automatica dei tasti: script Lua con `-autoboot_script` (porte `:ROWn`, campi col nome del tasto).
 
+7. **Velocita'** (2026-11-26): misurata con `sample` di macOS e con statistiche del kernel (`-verbose`).
+   - **Clock delle periferiche sbagliato in MAME**: il core SH ricava Pphi da `set_sh4_clock()`, non dal clock del
+     device; senza, usa i valori SH-4 (Pphi 50 MHz) e TMU0/1/2 davano 2494/2394/249 interrupt al secondo invece di
+     1000/960/100 (il sequencer e il tick del kernel andavano 2,5 volte troppo veloci). Ora `set_sh4_clock(80 MHz)`:
+     997/957/100. Lo stesso difetto c'e' nel driver PSR-2000 di MAME.
+   - Il firmware non lascia mai la CPU ferma: il task IDLE (priorita' 11) sveglia SEQR in continuo (~260.000
+     `wup_tsk`/`set_flg`/`wai_flg`/`tslp_tsk` al secondo). E' il comportamento della macchina; ogni giro costa due
+     cambi di contesto del kernel sostitutivo.
+   - Kernel piu' veloce: registri letti/scritti direttamente nel blocco di stato del core (`m_sh2_state`, pubblico)
+     invece di `state_int`; timeout controllati solo quando scade il primo; statistiche solo con `-verbose`.
+   - Risultato: senza limitatore da ~113% a ~130%; con il limitatore tempo reale (~99-100%, prima 86-91%). L'82%
+     del tempo e' ora nel codice SH emulato (il firmware stesso): ulteriori guadagni dipendono dal DRC di MAME.
+
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
   cre_flg -41, wai_flg -46, set_flg -48, cre_sem -49, sig_sem -55, def_int -65, loc_cpu -8, unl_cpu -7, dly_tsk 0xAB,
