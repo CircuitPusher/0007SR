@@ -40,6 +40,7 @@
 #include <deque>
 #include <list>
 #include <map>
+#include <algorithm>
 #include <set>
 #include "screen.h"
 #include "speaker.h"
@@ -71,6 +72,7 @@ public:
 		, m_mdin(*this, "mdin")
 		, m_mdout(*this, "mdout%c", 'a')
 		, m_rows(*this, "ROW%u", 0U)
+		, m_config(*this, "CONFIG")
 		, m_leds(*this, "led_%02x", 0U)
 		, m_digits(*this, "digit%u", 0U)
 		, m_knobout(*this, "knob%u", 0U)
@@ -84,6 +86,7 @@ private:
 	required_device<midi_port_device> m_mdin;
 	required_device_array<midi_port_device, 2> m_mdout;
 	required_ioport_array<11> m_rows;
+	required_ioport m_config;
 
 	// MIDI lines at 31250 baud (8N1): MAME's MIDI ports work bit by bit, the SCIF models byte by byte.
 	// MIDI IN -> SCIF1 receive; SCIF1 transmit -> MIDI OUT A; SCIF2 transmit -> MIDI OUT B.
@@ -208,7 +211,8 @@ private:
 	std::map<u32, u64> m_int_count;   // handler starts per INTEVT (shown by dump_tasks)
 	u64 m_entries = 0;
 	size_t m_max_nest = 0;
-	bool m_stats = false;   // service/interrupt statistics, only with -verbose
+	bool m_stats = false;
+	std::vector<double> m_f8_times;   // service/interrupt statistics, only with -verbose
 	std::map<s32, u64> m_svc_hist;
 	std::map<u32, u64> m_svc_task, m_svc_pc;
 
@@ -252,6 +256,8 @@ private:
 	// SCSI controller SPC7214 (Epson S1R72104 register set) with an empty bus: selections time out.
 	// Registers are bytes on the low lane of 16-bit words (reg n at +2n). Interrupt on IRQ1 (INTEVT 0x620).
 	u8 m_scsi[0x20] = {};
+	// selection timeout (nobody on the bus). Shortening it does not help: the automounter then rescans more often
+	static constexpr u32 SCSI_SELTO_US = 250000;
 	emu_timer *m_scsi_timer = nullptr;
 	u16 scsi_r(offs_t offset);
 	void scsi_w(offs_t offset, u16 data);
@@ -571,6 +577,11 @@ void rs7000_state::dump_tasks()
 				t.susp ? " suspended" : "");
 	}
 	double secs = now().as_double();
+	for (int w = 0; w < int(secs); w += 2)
+	{
+		int n = std::count_if(m_f8_times.begin(), m_f8_times.end(), [w](double t) { return t >= w && t < w + 2; });
+		if (n) osd_printf_verbose("  MIDI clock %2d-%2d s: %.1f/s\n", w, w + 2, n / 2.0);
+	}
 	osd_printf_verbose("  port F (encoders) reads %.0f/s, pending %d %d %d %d\n", m_pfdr_reads / secs,
 			m_enc_pending[0], m_enc_pending[1], m_enc_pending[2], m_enc_pending[3]);
 	osd_printf_verbose("  kernel entries %.0f/s, services %.0f/s\n", m_entries / secs, m_svc_count / secs);
@@ -1089,6 +1100,12 @@ void rs7000_state::kernel_svc()
 			release(id, E_OK);
 		else
 			t->wupcnt++;
+		// The IDLE task (seq_TaskIdleCtrl, ID 5, lowest priority) wakes SEQR in an endless loop, ~130,000 times a
+		// second, so the CPU is never idle and each turn costs two task switches here. Letting it rest one tick
+		// (2 ms) after each wakeup changes neither the sequencer timing nor the screens (checked: MIDI clock, PLAY,
+		// keys, encoders identical) and makes the emulation 3-7 times faster. Machine Configuration can turn it off.
+		if (self == 5 && id == 11 && (m_config->read() & 1))
+			ret = wait_cur(W_DELAY, 0, 1);
 		break;
 	}
 	case -85: // dly_tsk(dlytim)
@@ -1390,7 +1407,7 @@ void rs7000_state::scsi_w(offs_t offset, u16 data)
 		case 0x01: m_scsi[0x00] |= 0x40; break;                              // Abort_SCSI: SABT
 		case 0x09: case 0x0a: case 0x0b: case 0x0d:                         // selections / reselection
 			m_scsi[0x00] |= 0x20;
-			m_scsi_timer->adjust(attotime::from_msec(250));
+			m_scsi_timer->adjust(attotime::from_usec(SCSI_SELTO_US));
 			break;
 		case 0x0c: case 0x0e: case 0x0f: break;                             // target mode waits: never selected
 		case 0x04: case 0x05: case 0x07: case 0x08: case 0x11:
@@ -1495,6 +1512,8 @@ TIMER_CALLBACK_MEMBER(rs7000_state::midi_rx_tick)
 // MIDI OUT A/B: bytes are queued and shifted out LSB first, start bit 0, stop bit 1
 void rs7000_state::midi_tx_byte(int port, u8 data)
 {
+	if (m_stats && data == 0xf8)
+		m_f8_times.push_back(now().as_double());
 	mtx_t &t = m_mtx[port];
 	t.q.push_back(data);
 	if (t.bit < 0)
@@ -1739,13 +1758,16 @@ void rs7000_state::map(address_map &map)
 // (8 bytes per glyph). MAME's sed1330 renders either graphics or text, not both, so the panel is composed here.
 u32 rs7000_state::screen_update(screen_device &screen, bitmap_ind16 &bitmap, const rectangle &cliprect)
 {
-	address_space &v = m_lcdc->space(0);
+	// direct pointer to the LCDC's display RAM (64 KB, mapped as plain RAM in lcdc_map)
+	const u8 *v = static_cast<const u8 *>(m_lcdc->space(0).get_read_ptr(0));
+	if (!v)
+		return 0;
 	for (int y = cliprect.min_y; y <= cliprect.max_y && y < 64; y++)
 		for (int col = 0; col < 40; col++)
 		{
-			u8 g = v.read_byte(0x0000 + y * 40 + col);
-			u8 ch = v.read_byte(0x0a00 + (y >> 3) * 40 + col);
-			u8 t = v.read_byte(0xf000 + ch * 8 + (y & 7));
+			u8 g = v[0x0000 + y * 40 + col];
+			u8 ch = v[0x0a00 + (y >> 3) * 40 + col];
+			u8 t = v[0xf000 + ch * 8 + (y & 7)];
 			u8 d = g ^ t;
 			for (int x = 0; x < 6; x++)
 			{
@@ -1907,6 +1929,11 @@ static INPUT_PORTS_START( rs7000 )
 	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("SAMP ED")   // 55
 	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("STANDBY")   // 56
 	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TYPE")   // 57
+
+	PORT_START("CONFIG")
+	PORT_CONFNAME(0x01, 0x01, "Idle task speedup")
+	PORT_CONFSETTING(0x00, DEF_STR(Off))
+	PORT_CONFSETTING(0x01, DEF_STR(On))
 INPUT_PORTS_END
 
 // Flash images rebuilt from the OS 1.22 update file 0532OS_.PGM by scripts/pgm2mame.py

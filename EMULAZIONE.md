@@ -138,6 +138,16 @@ tecnici in SPEC 5d.
    driver IAC attivo (Configurazione MIDI Audio) o un'interfaccia MIDI. Dopo aver aggiunto `#include` di nuovi
    device, rigenerare il build (`REGENIE=1`) e, se il link fallisce, cancellare `liboptional.a` del sottotarget.
 
+10. **Velocita' con la finestra** (2026-11-26): misure senza limitatore, prima: ~123% senza finestra, ~103% con.
+   Il disegno non era la causa (provati backend video accel/bgfx, frameskip, refresh a 30 Hz, accesso diretto alla
+   RAM dell'LCD: nessun guadagno; accorciare il timeout SCSI peggiora, perche' l'automounter riscansiona prima).
+   La causa e' il ping-pong del task IDLE (seq_TaskIdleCtrl, priorita' 11) che sveglia SEQR ~130.000 volte al
+   secondo. **Opzione "Idle task speedup"** (Machine Configuration, attiva di default): dopo ogni `wup_tsk` di SEQR
+   il task IDLE aspetta un tick. Verificato identico con e senza: MIDI clock (48/s a 120 BPM), PLAY (MEAS 002 a
+   14 s, 004 a 18 s), schermate dei test di tasti ed encoder. Risultato: **~850% senza finestra, ~270% con la
+   finestra**; servizi del kernel da ~270.000 a ~4.600 al secondo. Diagnostica nuova con `-verbose`: frequenza del
+   MIDI clock in uscita ogni 2 secondi.
+
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
   cre_flg -41, wai_flg -46, set_flg -48, cre_sem -49, sig_sem -55, def_int -65, loc_cpu -8, unl_cpu -7, dly_tsk 0xAB,
