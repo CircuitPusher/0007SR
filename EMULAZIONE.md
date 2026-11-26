@@ -18,7 +18,9 @@ tecnici in SPEC 5d.
 - Repository git del progetto creato (materiale Yamaha e di terzi escluso via `.gitignore`).
 
 ## Passi scelti
-1. Script `scripts/pgm2mame.py`: estrae i blocchi A e B del `.PGM` in file `.bin` per MAME (modo (a)).
+1. **Fatto** (2026-11-26): `scripts/pgm2mame.py` ricostruisce le due flash di programma (IC037 e IC079, 2 MB
+   ciascuna, parole 16 bit little-endian come da programmatore) in `MAME/roms/rs7000/`; il .PGM indica gia' le
+   destinazioni in flash (A a 0x020000, B a 0x200000) e i checksum (somma dei byte), verificati.
 2. Driver `mame_driver/rs7000.cpp` (collegato in `MAME/src/mame/yamaha/`, eseguibile `rs7k`), partendo da
    `ympsr2000.cpp`: SH7709 80 MHz big-endian, RAM 0x0C000000, blocco B a 0x00200000, SWP30 0x14000000, SRAM
    0x18000000, log di ogni accesso sconosciuto.

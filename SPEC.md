@@ -489,6 +489,12 @@ loop della frase nella section), `seq_LoadPhHead`, `seq_Get/PutPhParam`, `seq_Ge
   non noto. Memoria d'onda raggiungibile solo tramite due motori di trasferimento (`0xB4000000`, `0xB4040000`).
 - Altro hardware: LCD SED1335 240x64 (il font e' nel firmware, `0x80356B1C`), MIDI su SCIF1/2 (`0xA4000140`/`150`),
   timer TMU, SCSI, SmartMedia, SRAM a batteria `0xB8000000`, console seriale 38400 8N1 su SCI0.
+- **Intestazione del .PGM e flash** (2026-11-26): a 0x7C la lunghezza del file; voci a 0x80 e 0x90 = 6 byte
+  `00 ff..`, checksum 16 bit (**somma dei byte** del blocco, verificata), indirizzo e lunghezza **nella flash**:
+  blocco A -> flash 0x020000 (0x1E0000 byte, fino a 0x200000), blocco B -> flash 0x200000 (0x1946C6 byte). La flash di
+  programma e' quindi di 4 MB: IC037 "PROGRAM 1" (MBM29F160, 2 MB) = 0x000000-0x1FFFFF con kernel (0-0x1FFFF) +
+  blocco A, IC079 "PROGRAM 2" = 0x200000-0x3FFFFF con il blocco B. Il blocco A gira in RAM a 0x8C010000: lo copia
+  il kernel. `scripts/pgm2mame.py` ricostruisce le due flash per MAME (kernel e spazio libero a 0xFF).
 - **Studio di fattibilita' sul kernel (passo 0 dell'emulazione, 2026-11-25, analisi statica):**
   - L'OS **non chiama mai il codice del kernel direttamente**: nessun caricamento di indirizzo verso
     0x80000000-0x8001FFFF / 0xA0000000-0xA001FFFF seguito da `jsr`/`jmp` (i valori 0x8000000x trovati sono costanti,
