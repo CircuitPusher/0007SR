@@ -117,7 +117,7 @@ w('''\t<script><![CDATA[
 \t\t\tfor n = 0, 3 do targets[#targets + 1] = { item = view.items["enc" .. n], kind = 1, index = n, unit = 120 } end
 \t\t\tfor s = 0, 31 do
 \t\t\t\tlocal it = view.items["knob" .. s]
-\t\t\t\tif it then targets[#targets + 1] = { item = it, kind = 3, index = s, unit = 30 } end
+\t\t\t\tif it then targets[#targets + 1] = { item = it, kind = 3, index = s, unit = 120 } end
 \t\t\tend
 \t\t\tview:set_wheel_moved_callback(function(x, y, delta)
 \t\t\t\tfor _, t in ipairs(targets) do
@@ -129,7 +129,7 @@ w('''\t<script><![CDATA[
 \t\t\t\t\t\tif acc[k] < 0 then steps = -((-acc[k]) // t.unit) end
 \t\t\t\t\t\tif steps ~= 0 then
 \t\t\t\t\t\t\tacc[k] = acc[k] - steps * t.unit
-\t\t\t\t\t\t\tspace:write_u32(0x1c000010, (t.kind << 24) | (t.index << 16) | (steps & 0xffff))
+\t\t\t\t\t\t\tspace:write_u32(0x1c000010, (t.kind << 24) | (t.index << 16) | ((-steps) & 0xffff))   -- wheel towards you = up
 \t\t\t\t\t\tend
 \t\t\t\t\t\treturn
 \t\t\t\t\tend

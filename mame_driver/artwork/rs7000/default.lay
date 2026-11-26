@@ -365,7 +365,7 @@
 			for n = 0, 3 do targets[#targets + 1] = { item = view.items["enc" .. n], kind = 1, index = n, unit = 120 } end
 			for s = 0, 31 do
 				local it = view.items["knob" .. s]
-				if it then targets[#targets + 1] = { item = it, kind = 3, index = s, unit = 30 } end
+				if it then targets[#targets + 1] = { item = it, kind = 3, index = s, unit = 120 } end
 			end
 			view:set_wheel_moved_callback(function(x, y, delta)
 				for _, t in ipairs(targets) do
@@ -377,7 +377,7 @@
 						if acc[k] < 0 then steps = -((-acc[k]) // t.unit) end
 						if steps ~= 0 then
 							acc[k] = acc[k] - steps * t.unit
-							space:write_u32(0x1c000010, (t.kind << 24) | (t.index << 16) | (steps & 0xffff))
+							space:write_u32(0x1c000010, (t.kind << 24) | (t.index << 16) | ((-steps) & 0xffff))   -- wheel towards you = up
 						end
 						return
 					end
