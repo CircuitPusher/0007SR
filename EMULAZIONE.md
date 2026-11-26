@@ -71,8 +71,10 @@ tecnici in SPEC 5d.
    - **Idle con `sleep`**: da circa 1x a 8x il tempo reale (con l'automounter che interroga la SCSI scende a ~1,1x).
    - **Matrice tasti**: riga one-hot scritta a 0x14180000, colonne lette a 0x18100000, **1 = premuto** (lo stub
      precedente leggeva 0xFF: per il firmware erano tutti premuti). 88 posizioni come porte MAME con i nomi del
-     firmware; tasti predefiniti: pad 1-8 = 1-8, 9-16 = Q-I, sezioni A-J = A-L e ;, F1-F4, PATTERN/PATT CH/SONG/
-     UTILITY = F5-F8, PLAY = spazio, STOP = Fine, REC = Home, EXIT = Backspace, SHIFT, EDIT/JOB/STORE = F9-F11.
+     firmware; tasti predefiniti (F1-F12 sono riservati a MAME, Home/Fine mancano sui Mac): pad 1-8 = 1-8,
+     9-16 = Q-I, sezioni A-J = A-L e ;, F1-F4 = Z X C V, PATTERN/PATT CH/SONG/UTILITY = B N M ,, EDIT/JOB/STORE =
+     O P [, PLAY = spazio, STOP = Invio, REC = \, < = freccia su, << >> = frecce sinistra/destra, EXIT = Backspace,
+     SHIFT = Maiusc sinistro, OCT -/+ = - e =.
    - **LED**: uscite MAME `led_XX` (codice = parola*16 + bit, letti dal buffer di refresh 0x8C5068DE) e `digit0-3`
      (7 segmenti). Correzione al repo esterno: 0x14100000 e' la **selezione della riga** (one-hot, attiva bassa,
      10 righe) e 0x14140000 sono i **dati** (refresh 8c03c304), non il contrario. Manca ancora un layout grafico.
