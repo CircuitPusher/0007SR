@@ -21,9 +21,13 @@ tecnici in SPEC 5d.
 1. **Fatto** (2026-11-26): `scripts/pgm2mame.py` ricostruisce le due flash di programma (IC037 e IC079, 2 MB
    ciascuna, parole 16 bit little-endian come da programmatore) in `MAME/roms/rs7000/`; il .PGM indica gia' le
    destinazioni in flash (A a 0x020000, B a 0x200000) e i checksum (somma dei byte), verificati.
-2. Driver `mame_driver/rs7000.cpp` (collegato in `MAME/src/mame/yamaha/`, eseguibile `rs7k`), partendo da
-   `ympsr2000.cpp`: SH7709 80 MHz big-endian, RAM 0x0C000000, blocco B a 0x00200000, SWP30 0x14000000, SRAM
-   0x18000000, log di ogni accesso sconosciuto.
+2. **Fatto** (2026-11-26): `mame_driver/rs7000.cpp` (link simbolico in `MAME/src/mame/yamaha/`, voce aggiunta a
+   `MAME/src/mame/mame.lst`, eseguibile `MAME/rs7k`). SH7709 a 80 MHz big-endian; flash 0x000000-0x5FFFFF
+   (IC037, IC079, IC093 non disponibile), SDRAM 8 MB a 0x0C000000, LCDC SED1335 a 0x14080000 (+0 stato/dati,
+   +2 comando/lettura), SRAM a batteria 128 KB a 0x18000000 (nvram), gli altri slot di /CS4, /CS5, /CS6 registrano
+   ogni accesso (`-log`). Mappa degli slot dal repo yamaha-rs7000 (`reference/08-hardware.md`).
+   Verificato: `-verifyroms` OK; senza kernel la CPU parte dalla flash vuota e arriva a 0x020000 (inizio del
+   blocco A), quindi ROM e ordine dei byte sono giusti. Attenzione: senza kernel il log cresce di GB al minuto.
 3. Avvio senza kernel: blocco A in RAM a 0x8C010000, stack e SR impostati, partenza da `8c010040`.
 4. Kernel finto: intercettare `trapa #31` (aggancio nel core o routine SH a VBR+0x100 che scrive su un indirizzo
    magico), all'inizio solo log + ritorno 0; poi implementare i servizi man mano (task/scheduler per primo).
@@ -32,6 +36,16 @@ tecnici in SPEC 5d.
 6. Mappa indirizzi: da SPEC 5d e repo yamaha-rs7000; schema del service manual (immagini) quando qualcosa non torna.
 7. Poi: timer/interrupt (TMU, SCIF con interrupt da collegare all'INTC), LCD SED1335, pannello (porte, 74LV164,
    latch 574), MIDI, SRAM, SWP30 (log registri, poi suono con `vrom`), SmartMedia/SCSI per caricare gli AUTOLD.
+
+## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
+- Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
+  cre_flg -41, wai_flg -46, set_flg -48, cre_sem -49, sig_sem -55, def_int -65, loc_cpu -8, unl_cpu -7, dly_tsk 0xAB,
+  get_tim 0xAC, cre_mpl 0x77 (via mov.w), ecc.
+- 15 task creati da `create_task` `8c010D30` (ID 2-6, 9-13, 16, 20, 30-32, tutti priorita' 1), 14 avviati.
+- **Trascrizione completa dell'avvio** sulla console SCI0 (da "[CNS] cns start!" a "CNS >"): e' il criterio di
+  successo del passo 5. `cns_printf` = `8c016024`.
+- Il kernel lascia a `0x8C01003E` (u16) il codice di avvio: 0 = normale, 1 = Test Program, 2 = Factory Set.
+- TMU: ch0 1 ms (tick del kernel, gestore `8c0bba3e`), ch1 960 Hz (sequencer), ch2 10 ms; Pphi = 20 MHz.
 
 ## In sospeso fuori dal codice
 - Chiedere al gruppo FB un dump di IC037 (flash, kernel), IC065/IC068 (ROM onde) e ROM stili, solo uso personale.

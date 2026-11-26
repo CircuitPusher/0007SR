@@ -49,6 +49,10 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   SOURCES=src/mame/yamaha/ympsr2000.cpp -j8` (servono SDL3 e `pkgconf` da Homebrew; prima volta ~10 min).
   `scripts/pgm2mame.py <PGM> MAME/roms/rs7000` ricostruisce le flash IC037/IC079 (derivate da Yamaha: restano in
   `MAME/`, non nel repository).
+  **Driver RS7000**: sorgente in `mame_driver/rs7000.cpp` (nel repository), collegato con un link simbolico in
+  `MAME/src/mame/yamaha/rs7000.cpp` e registrato in `MAME/src/mame/mame.lst` (`@source:yamaha/rs7000.cpp`);
+  compilare con `make SUBTARGET=rs7k SOURCES=src/mame/yamaha/rs7000.cpp -j8`, avviare con
+  `./rs7k rs7000 -rompath roms` (con `-log` scrive `error.log`: senza kernel diventa enorme).
   Il driver `ympsr2000.cpp` (SH7709 + SED1335 + SWP30) e' il modello per il nostro driver RS7000.
 
 ## File dal gruppo FB (`RS7000FGrp/`, non redistribuire)
