@@ -59,6 +59,8 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   Da qualsiasi cartella: `scripts/rs7k.sh [FILE...]` avvia (vista Panel) dopo aver messo i file sulla SmartMedia;
   `rs7k.sh carica|nuova|ls|estrai|midi|aiuto` (usa smartmedia.py, solo a MAME chiuso, copia in smartmedia.bak).
   Il driver `ympsr2000.cpp` (SH7709 + SED1335 + SWP30) e' il modello per il nostro driver RS7000.
+  ROM stili e d'onda vere: dump da una macchina col dumper della console seriale (sneak-thief, EMULAZIONE.md passo 14),
+  convertiti da `scripts/dump2mame.py DUMPDIR`; il driver li usa se ci sono.
   `scripts/smartmedia.py crea|ls|estrai|controlla SCHEDA` gestisce la SmartMedia da 32 MB dell'emulatore
   (`MAME/nvram/rs7000/smartmedia`, MAME chiuso); `scripts/rs7k_seq.lua` = prove automatiche (`-autoboot_script`).
   MIDI su porte vere: `-midiout1 "IAC Driver Bus 1" -midiin "IAC Driver Bus 2"` (IAC attivo con due bus);

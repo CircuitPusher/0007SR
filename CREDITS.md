@@ -14,6 +14,11 @@ Progetto di studio personale. Il firmware, i manuali e i dati Yamaha non sono re
   (SWP30B, ROM, chip select), elenco di cio' che manca nell'immagine del firmware. Le informazioni sono state
   riassunte e adattate (non copiate) e, dove i nostri dati le correggono, la differenza e' segnalata.
 
+## Motif-RS7000_ROM_dumper (dump delle ROM dalla console)
+- https://github.com/sneak-thief/Motif-RS7000_ROM_dumper, di **sneak-thief**, licenza **MIT** (solo gli strumenti,
+  non i dump). Consultato il 27 novembre 2026. Usati i formati dei file d'uscita e il collegamento a CN23 per
+  `scripts/dump2mame.py` e per il driver MAME (EMULAZIONE.md passo 14); nessun codice copiato.
+
 ## File dal gruppo Facebook RS7000 (`RS7000FGrp/`)
 Scaricati dal [gruppo Facebook dell'RS7000](https://www.facebook.com/groups/145607568841675/). Condivisi nel
 gruppo da (elenco fornito dall'utente; non e' indicato chi ha caricato quale file):

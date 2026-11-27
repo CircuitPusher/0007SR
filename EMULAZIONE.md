@@ -263,6 +263,23 @@ tecnici in SPEC 5d.
    - Da fare: voci melodiche (le 16 voci di vrom sono SFX/percussioni; la corrispondenza banco LSB -> voce non
      torna ancora), forme d'onda d'oscillatore sintetizzate, intonazione relativa per tasto, kit di categoria.
 
+14. **ROM vere dai dump della console** (2026-11-27): il dumper di sneak-thief
+   (https://github.com/sneak-thief/Motif-RS7000_ROM_dumper, MIT, provato su una RS7000 vera con OS 1.22) legge la
+   macchina dalla console seriale SCI0 (connettore **CN23**, non montato: pin 2 TXD0, 3 RXD0, 4 GND; R148/R149 da
+   ponticellare; adattatore USB-seriale a **3,3 V**, 38400 baud) con i soli comandi `db` (memoria) e `wd` (onde).
+   `mem` da' `cs0_flash_00000000.bin` (6 MB nell'ordine della CPU = IC037 + IC079 + IC093, 2-3 ore), `wave` da'
+   `wave_words_lo_hi.bin` (0x400000 parole SWP30 da 32 bit big-endian, 16 MB, 5-6 ore). L'autore non distribuisce i dump.
+   - **`scripts/dump2mame.py DUMPDIR [OUTDIR] [--pgm 0532OS_.PGM] [--swap-halves]`** scrive in `MAME/roms/rs7000/`:
+     `rs7000_ic093.bin` (ROM stili), `rs7000_ic065.bin` (bit 15-0) e `rs7000_ic068.bin` (bit 31-16) a parole 16 bit
+     little-endian, e `rs7000_kernel.bin` (0x000000-0x01FFFF, solo per studio). Con `--pgm` confronta il resto della
+     flash con l'OS. L'ordine delle meta' della parola d'onda e' un'ipotesi del dumper: `--swap-halves` le scambia.
+   - **Driver**: guarda se i file ci sono (MAME, se manca un file NO_DUMP, lascia dati indefiniti nella regione).
+     Con `rs7000_ic093.bin` le frasi preset si leggono dalla ROM (la modifica "Empty tracks" non si applica); senza,
+     l'area resta a 0xFF. Con IC065 e IC068 le parole d'onda 0-0x3FFFFF vengono dai file, letti direttamente (non
+     dalla regione "swp30") e la ROM virtuale non si carica. Il kernel vero non si usa: resta il nostro.
+   - Provato con dump finti (stili a schema noto, onde con valori noti ogni 4096 parole): rilevamento, valori letti
+     dal driver e avvio fino alla console in entrambi i casi. Non provato con dump veri (non ne abbiamo).
+
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
   cre_flg -41, wai_flg -46, set_flg -48, cre_sem -49, sig_sem -55, def_int -65, loc_cpu -8, unl_cpu -7, dly_tsk 0xAB,
@@ -274,5 +291,5 @@ tecnici in SPEC 5d.
 - TMU: ch0 1 ms (tick del kernel, gestore `8c0bba3e`), ch1 960 Hz (sequencer), ch2 10 ms; Pphi = 20 MHz.
 
 ## In sospeso fuori dal codice
-- Chiedere al gruppo FB un dump di IC037 (flash, kernel), IC065/IC068 (ROM onde) e ROM stili, solo uso personale.
+- Trovare un proprietario disposto a usare il dumper (passo 14) e a passarci i dump per uso personale (gruppo FB).
 - Programma della PSR-2000 (`x031420.ic206`, `x031520.ic205`) come possibile riferimento per il kernel.
