@@ -260,7 +260,232 @@
 	<element name="t230"><text string="SPACE"><color red="0.07" green="0.07" blue="0.07"/></text></element>
 	<element name="t231"><text string="DEL"><color red="0.07" green="0.07" blue="0.07"/></text></element>
 	<element name="logo"><image file="logo.png"/></element>
+	<element name="pannello_cp"><image file="pannello_cp.png"/></element>
+	<element name="nero"><rect><color red="0.05" green="0.05" blue="0.05"/></rect></element>
 	<view name="Panel">
+		<element ref="pannello_cp"><bounds x="0" y="0" width="978" height="805.4"/></element>
+		<element ref="nero"><bounds x="455.24" y="453.96" width="111.34" height="40.84"/></element>
+		<screen index="0"><bounds x="83.6" y="188.4" width="282.8" height="75.41"/></screen>
+		<element name="digit0" ref="dig"><bounds x="459.2" y="457.48" width="20.8" height="34.8"/></element>
+		<element name="digit1" ref="dig"><bounds x="484" y="457.48" width="20.8" height="34.8"/></element>
+		<element name="digit2" ref="dig"><bounds x="508.8" y="457.48" width="20.8" height="34.8"/></element>
+		<element name="digit3" ref="dig"><bounds x="533.6" y="457.48" width="20.8" height="34.8"/></element>
+		<element ref="key_k_b_129_91" inputtag="PANEL" inputmask="0x01"><bounds x="46.4" y="74.8" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x10"><bounds x="546.2" y="80" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x20"><bounds x="586" y="80" width="25.8" height="18.2"/></element>
+		<element ref="key_k_w_173_114" inputtag="ROW10" inputmask="0x40"><bounds x="630.2" y="77.6" width="34.6" height="22.8"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x08"><bounds x="627.8" y="157.6" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x04"><bounds x="639.2" y="225.4" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x02"><bounds x="503.2" y="239.6" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x01"><bounds x="578.2" y="316.8" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x80"><bounds x="872" y="317.2" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW7" inputmask="0x01"><bounds x="91.8" y="389.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW7" inputmask="0x02"><bounds x="173.27" y="389.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW7" inputmask="0x04"><bounds x="254.73" y="389.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW7" inputmask="0x08"><bounds x="336.2" y="389.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW7" inputmask="0x10"><bounds x="619.11" y="416.33" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW7" inputmask="0x20"><bounds x="658.76" y="416.33" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW7" inputmask="0x40"><bounds x="698.42" y="416.33" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW7" inputmask="0x80"><bounds x="738.07" y="416.33" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW6" inputmask="0x10"><bounds x="619.11" y="454.81" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW6" inputmask="0x20"><bounds x="658.76" y="454.81" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW6" inputmask="0x40"><bounds x="698.42" y="454.81" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW6" inputmask="0x80"><bounds x="738.07" y="454.81" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x10"><bounds x="619.11" y="493.51" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x20"><bounds x="658.76" y="493.51" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x40"><bounds x="698.42" y="493.51" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x80"><bounds x="738.07" y="493.51" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x10"><bounds x="619.11" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x20"><bounds x="658.76" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x40"><bounds x="698.42" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x80"><bounds x="738.07" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW8" inputmask="0x01"><bounds x="61.55" y="469.71" width="25.8" height="18.24"/></element>
+		<element ref="key_rec_w_172_113" inputtag="ROW8" inputmask="0x02"><bounds x="128.94" y="467.48" width="34.47" height="22.68"/></element>
+		<element ref="key_top_w_172_113" inputtag="ROW8" inputmask="0x04"><bounds x="197.44" y="467.48" width="34.47" height="22.68"/></element>
+		<element ref="key_stop_w_172_113" inputtag="ROW8" inputmask="0x08"><bounds x="245.7" y="467.48" width="34.47" height="22.68"/></element>
+		<element ref="key_play_w_172_113" inputtag="ROW8" inputmask="0x10"><bounds x="294.18" y="467.48" width="34.47" height="22.68"/></element>
+		<element ref="key_rew_w_129_91" inputtag="ROW8" inputmask="0x20"><bounds x="352.45" y="469.71" width="25.8" height="18.24"/></element>
+		<element ref="key_ff_w_129_91" inputtag="ROW8" inputmask="0x40"><bounds x="392.04" y="469.71" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x01"><bounds x="61.55" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x02"><bounds x="101.36" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW6" inputmask="0x01"><bounds x="155.18" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW6" inputmask="0x02"><bounds x="194.99" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW5" inputmask="0x01"><bounds x="291.74" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x02"><bounds x="331.55" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x04"><bounds x="371.13" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x08"><bounds x="410.72" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x01"><bounds x="450.53" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x02"><bounds x="490.12" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x04"><bounds x="529.71" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW4" inputmask="0x08"><bounds x="569.29" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW0" inputmask="0x20"><bounds x="165.64" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW0" inputmask="0x40"><bounds x="207.45" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW0" inputmask="0x80"><bounds x="249.04" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x01"><bounds x="333.55" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x02"><bounds x="375.36" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x04"><bounds x="458.76" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x08"><bounds x="500.57" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x10"><bounds x="542.38" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x20"><bounds x="626.23" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x40"><bounds x="667.82" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW3" inputmask="0x80"><bounds x="730.76" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x04"><bounds x="61.55" y="602.26" width="25.8" height="18.24"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW1" inputmask="0x01"><bounds x="102.92" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW1" inputmask="0x02"><bounds x="144.75" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW1" inputmask="0x04"><bounds x="186.59" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW1" inputmask="0x08"><bounds x="228.42" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW1" inputmask="0x10"><bounds x="270.25" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW1" inputmask="0x20"><bounds x="312.09" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW1" inputmask="0x40"><bounds x="353.92" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW1" inputmask="0x80"><bounds x="395.75" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW2" inputmask="0x01"><bounds x="437.59" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW2" inputmask="0x02"><bounds x="479.42" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW2" inputmask="0x04"><bounds x="521.25" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW2" inputmask="0x08"><bounds x="563.09" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW2" inputmask="0x10"><bounds x="604.92" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW2" inputmask="0x20"><bounds x="646.75" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW2" inputmask="0x40"><bounds x="688.59" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW2" inputmask="0x80"><bounds x="730.42" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x08"><bounds x="61.55" y="661.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x10"><bounds x="61.55" y="699.89" width="25.8" height="18.24"/></element>
+		<element ref="key_pad_g_308_397"><bounds x="798.14" y="594.92" width="61.6" height="79.4"/></element>
+		<element ref="key_pad_g_308_397"><bounds x="870.87" y="594.92" width="61.6" height="79.4"/></element>
+		<element name="led_a0" ref="led_g"><bounds x="41" y="63" width="7.8" height="7.8"/></element>
+		<element name="led_68" ref="led_r"><bounds x="541" y="68.2" width="7.8" height="7.8"/></element>
+		<element name="led_69" ref="led_r"><bounds x="580.6" y="68.2" width="7.8" height="7.8"/></element>
+		<element name="led_78" ref="led_r"><bounds x="643.8" y="59" width="7.8" height="7.8"/></element>
+		<element name="led_79" ref="led_r"><bounds x="803.2" y="65.4" width="7.8" height="7.8"/></element>
+		<element name="led_88" ref="led_r"><bounds x="803.2" y="78.6" width="7.8" height="7.8"/></element>
+		<element name="led_89" ref="led_r"><bounds x="803.2" y="91.8" width="7.8" height="7.8"/></element>
+		<element name="led_7b" ref="led_y"><bounds x="620.2" y="189.6" width="5" height="5"/></element>
+		<element name="led_7c" ref="led_y"><bounds x="620.2" y="200.6" width="5" height="5"/></element>
+		<element name="led_6a" ref="led_y"><bounds x="538.2" y="221.2" width="5" height="5"/></element>
+		<element name="led_6b" ref="led_y"><bounds x="538.2" y="231.2" width="5" height="5"/></element>
+		<element name="led_6c" ref="led_y"><bounds x="538.2" y="241.2" width="5" height="5"/></element>
+		<element name="led_6d" ref="led_y"><bounds x="538.2" y="251.2" width="5" height="5"/></element>
+		<element name="led_6e" ref="led_y"><bounds x="538.2" y="261.2" width="5" height="5"/></element>
+		<element name="led_6f" ref="led_y"><bounds x="538.2" y="271.2" width="5" height="5"/></element>
+		<element name="led_8d" ref="led_y"><bounds x="635.2" y="251.2" width="5" height="5"/></element>
+		<element name="led_7d" ref="led_y"><bounds x="613.4" y="310.2" width="5" height="5"/></element>
+		<element name="led_8e" ref="led_y"><bounds x="635.2" y="262.2" width="5" height="5"/></element>
+		<element name="led_7e" ref="led_y"><bounds x="613.4" y="323.4" width="5" height="5"/></element>
+		<element name="led_8f" ref="led_y"><bounds x="635.2" y="273.2" width="5" height="5"/></element>
+		<element name="led_7f" ref="led_y"><bounds x="613.4" y="336.6" width="5" height="5"/></element>
+		<element name="led_9a" ref="led_y"><bounds x="907" y="300.8" width="5" height="5"/></element>
+		<element name="led_9b" ref="led_y"><bounds x="907" y="311" width="5" height="5"/></element>
+		<element name="led_9c" ref="led_y"><bounds x="907" y="321.2" width="5" height="5"/></element>
+		<element name="led_9d" ref="led_y"><bounds x="907" y="331.4" width="5" height="5"/></element>
+		<element name="led_9e" ref="led_y"><bounds x="907" y="341.6" width="5" height="5"/></element>
+		<element name="led_9f" ref="led_y"><bounds x="907" y="351.8" width="5" height="5"/></element>
+		<element name="led_90" ref="led_o"><bounds x="86.46" y="377.41" width="7.78" height="7.78"/></element>
+		<element name="led_22" ref="led_g"><bounds x="613.77" y="404.55" width="7.78" height="7.78"/></element>
+		<element name="led_91" ref="led_o"><bounds x="167.93" y="377.41" width="7.78" height="7.78"/></element>
+		<element name="led_23" ref="led_g"><bounds x="653.52" y="404.55" width="7.78" height="7.78"/></element>
+		<element name="led_92" ref="led_o"><bounds x="249.39" y="377.41" width="7.78" height="7.78"/></element>
+		<element name="led_24" ref="led_g"><bounds x="693.26" y="404.55" width="7.78" height="7.78"/></element>
+		<element name="led_93" ref="led_o"><bounds x="330.86" y="377.41" width="7.78" height="7.78"/></element>
+		<element name="led_25" ref="led_g"><bounds x="733" y="404.55" width="7.78" height="7.78"/></element>
+		<element name="led_94" ref="led_r"><bounds x="142.51" y="448.58" width="7.78" height="7.78"/></element>
+		<element name="led_95" ref="led_g"><bounds x="307.75" y="448.58" width="7.78" height="7.78"/></element>
+		<element name="led_86" ref="led_r"><bounds x="326.65" y="504.85" width="7.78" height="7.78"/></element>
+		<element name="led_85" ref="led_o"><bounds x="326.65" y="520.19" width="7.78" height="7.78"/></element>
+		<element name="led_83" ref="led_g"><bounds x="56.22" y="520.19" width="7.78" height="7.78"/></element>
+		<element name="led_84" ref="led_g"><bounds x="96.03" y="520.19" width="7.78" height="7.78"/></element>
+		<element name="led_70" ref="led_r"><bounds x="178.54" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_71" ref="led_r"><bounds x="220.35" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_72" ref="led_r"><bounds x="262.38" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_73" ref="led_r"><bounds x="346" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_74" ref="led_r"><bounds x="387.81" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_75" ref="led_r"><bounds x="471.66" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_76" ref="led_r"><bounds x="513.47" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_77" ref="led_r"><bounds x="555.28" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_20" ref="led_r"><bounds x="638.9" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_21" ref="led_r"><bounds x="680.94" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_00" ref="led_o"><bounds x="115.82" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_01" ref="led_o"><bounds x="157.67" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_02" ref="led_o"><bounds x="199.53" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_03" ref="led_o"><bounds x="241.39" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_04" ref="led_o"><bounds x="283.24" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_05" ref="led_o"><bounds x="325.1" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_06" ref="led_o"><bounds x="366.95" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_07" ref="led_o"><bounds x="408.81" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_10" ref="led_o"><bounds x="450.66" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_11" ref="led_o"><bounds x="492.52" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_12" ref="led_o"><bounds x="534.38" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_13" ref="led_o"><bounds x="576.23" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_14" ref="led_o"><bounds x="618.09" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_15" ref="led_o"><bounds x="659.94" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_16" ref="led_o"><bounds x="701.8" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_17" ref="led_o"><bounds x="743.65" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_80" ref="led_o"><bounds x="56.22" y="649.41" width="7.78" height="7.78"/></element>
+		<element ref="knob" id="kb6"><bounds x="88.2" y="66" width="33" height="33"/></element>
+		<element name="knob6" ref="kptr"><bounds x="88.2" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="kb14"><bounds x="169.8" y="66" width="33" height="33"/></element>
+		<element name="knob14" ref="kptr"><bounds x="169.8" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="kb22"><bounds x="251.2" y="66" width="33" height="33"/></element>
+		<element name="knob22" ref="kptr"><bounds x="251.2" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="kb7"><bounds x="332.6" y="66" width="33" height="33"/></element>
+		<element name="knob7" ref="kptr"><bounds x="332.6" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="kb0"><bounds x="455.4" y="150.6" width="33" height="33"/></element>
+		<element name="knob0" ref="kptr"><bounds x="455.4" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb8"><bounds x="515" y="150.6" width="33" height="33"/></element>
+		<element name="knob8" ref="kptr"><bounds x="515" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb16"><bounds x="574.4" y="150.6" width="33" height="33"/></element>
+		<element name="knob16" ref="kptr"><bounds x="574.4" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb1"><bounds x="697" y="150.6" width="33" height="33"/></element>
+		<element name="knob1" ref="kptr"><bounds x="697" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb9"><bounds x="756.4" y="150.6" width="33" height="33"/></element>
+		<element name="knob9" ref="kptr"><bounds x="756.4" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb17"><bounds x="815.8" y="150.6" width="33" height="33"/></element>
+		<element name="knob17" ref="kptr"><bounds x="815.8" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb2"><bounds x="875.2" y="150.6" width="33" height="33"/></element>
+		<element name="knob2" ref="kptr"><bounds x="875.2" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb10"><bounds x="455.4" y="232" width="33" height="33"/></element>
+		<element name="knob10" ref="kptr"><bounds x="455.4" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb18"><bounds x="574.2" y="232" width="33" height="33"/></element>
+		<element name="knob18" ref="kptr"><bounds x="574.2" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb3"><bounds x="697" y="232" width="33" height="33"/></element>
+		<element name="knob3" ref="kptr"><bounds x="697" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb11"><bounds x="756.4" y="232" width="33" height="33"/></element>
+		<element name="knob11" ref="kptr"><bounds x="756.4" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb19"><bounds x="815.8" y="232" width="33" height="33"/></element>
+		<element name="knob19" ref="kptr"><bounds x="815.8" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb4"><bounds x="875.2" y="232" width="33" height="33"/></element>
+		<element name="knob4" ref="kptr"><bounds x="875.2" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb12"><bounds x="455.4" y="309" width="33" height="33"/></element>
+		<element name="knob12" ref="kptr"><bounds x="455.4" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="kb20"><bounds x="515" y="309" width="33" height="33"/></element>
+		<element name="knob20" ref="kptr"><bounds x="515" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="kb5"><bounds x="697" y="309" width="33" height="33"/></element>
+		<element name="knob5" ref="kptr"><bounds x="697" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="kb13"><bounds x="756.4" y="309" width="33" height="33"/></element>
+		<element name="knob13" ref="kptr"><bounds x="756.4" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="kb21"><bounds x="815.8" y="309" width="33" height="33"/></element>
+		<element name="knob21" ref="kptr"><bounds x="815.8" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="recvol"><bounds x="728" y="66" width="33" height="33"/></element>
+		<element ref="kptr" id="recvol_ptr"><bounds x="728" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="mastervol"><bounds x="875.2" y="66" width="33" height="33"/></element>
+		<element ref="kptr" id="mastervol_ptr"><bounds x="875.2" y="66" width="33" height="33"/></element>
+		<element ref="encoder" id="enc0"><bounds x="80.2" y="316.8" width="49" height="49"/></element>
+		<element ref="eptr" id="enc0_ptr"><bounds x="80.2" y="316.8" width="49" height="49"/></element>
+		<element ref="encoder" id="enc1"><bounds x="161.66" y="316.8" width="49" height="49"/></element>
+		<element ref="eptr" id="enc1_ptr"><bounds x="161.66" y="316.8" width="49" height="49"/></element>
+		<element ref="encoder" id="enc2"><bounds x="243.12" y="316.8" width="49" height="49"/></element>
+		<element ref="eptr" id="enc2_ptr"><bounds x="243.12" y="316.8" width="49" height="49"/></element>
+		<element ref="encoder" id="enc3"><bounds x="324.58" y="316.8" width="49" height="49"/></element>
+		<element ref="eptr" id="enc3_ptr"><bounds x="324.58" y="316.8" width="49" height="49"/></element>
+		<element ref="selector" id="effsel"><bounds x="457.8" y="68.4" width="28" height="28"/></element>
+		<element name="effsel" ref="sptr"><bounds x="457.8" y="68.4" width="28" height="28"/></element>
+		<element ref="hit" id="sel0"><bounds x="406" y="83.2" width="43.8" height="8.8"/></element>
+		<element ref="hit" id="sel1"><bounds x="410.2" y="71.4" width="39.6" height="8.8"/></element>
+		<element ref="hit" id="sel2"><bounds x="407.8" y="61" width="48" height="8.8"/></element>
+		<element ref="hit" id="sel3"><bounds x="418" y="55.2" width="48" height="8.8"/></element>
+		<element ref="hit" id="sel4"><bounds x="477.8" y="55.2" width="39.6" height="8.8"/></element>
+		<element ref="hit" id="sel5"><bounds x="488.2" y="61" width="31.2" height="8.8"/></element>
+		<element ref="hit" id="sel6"><bounds x="494" y="71.4" width="27" height="8.8"/></element>
+		<element ref="hit" id="sel7"><bounds x="494" y="83.2" width="27" height="8.8"/></element>
+	</view>
+	<view name="Disegno">
 		<element ref="panel"><bounds x="0" y="0" width="978" height="805.4"/></element>
 		<screen index="0"><bounds x="83.6" y="188.4" width="282.8" height="75.41"/></screen>
 		<element name="digit0" ref="dig"><bounds x="459.2" y="457.48" width="20.8" height="34.8"/></element>
@@ -736,13 +961,242 @@
 		<element ref="t231"><bounds x="891.85" y="675.46" width="19.64" height="10.23"/></element>
 		<element ref="logo"><bounds x="785.08" y="18.56" width="173.34" height="31.4"/></element>
 	</view>
+	<element name="usata_sotto"><image file="usata_sotto.png"/></element>
+	<element name="usata_vetro"><image file="usata_vetro.png"/></element>
+	<element name="usata_sopra"><image file="usata_sopra.png"/></element>
+	<element name="usata_adesivi"><image file="usata_adesivi.png"/></element>
+	<view name="Usata">
+		<element ref="pannello_cp"><bounds x="0" y="0" width="978" height="805.4"/></element>
+		<element ref="usata_sotto"><bounds x="0" y="0" width="978" height="805.5"/></element>
+		<element ref="nero"><bounds x="455.24" y="453.96" width="111.34" height="40.84"/></element>
+		<screen index="0"><bounds x="83.6" y="188.4" width="282.8" height="75.41"/></screen>
+		<element ref="usata_vetro"><bounds x="20" y="130" width="410" height="192.5"/></element>
+		<element name="digit0" ref="dig"><bounds x="459.2" y="457.48" width="20.8" height="34.8"/></element>
+		<element name="digit1" ref="dig"><bounds x="484" y="457.48" width="20.8" height="34.8"/></element>
+		<element name="digit2" ref="dig"><bounds x="508.8" y="457.48" width="20.8" height="34.8"/></element>
+		<element name="digit3" ref="dig"><bounds x="533.6" y="457.48" width="20.8" height="34.8"/></element>
+		<element ref="key_k_b_129_91" inputtag="PANEL" inputmask="0x01"><bounds x="46.4" y="74.8" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x10"><bounds x="546.2" y="80" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x20"><bounds x="586" y="80" width="25.8" height="18.2"/></element>
+		<element ref="key_k_w_173_114" inputtag="ROW10" inputmask="0x40"><bounds x="630.2" y="77.6" width="34.6" height="22.8"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x08"><bounds x="627.8" y="157.6" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x04"><bounds x="639.2" y="225.4" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x02"><bounds x="503.2" y="239.6" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x01"><bounds x="578.2" y="316.8" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW10" inputmask="0x80"><bounds x="872" y="317.2" width="25.8" height="18.2"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW7" inputmask="0x01"><bounds x="91.8" y="389.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW7" inputmask="0x02"><bounds x="173.27" y="389.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW7" inputmask="0x04"><bounds x="254.73" y="389.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW7" inputmask="0x08"><bounds x="336.2" y="389.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW7" inputmask="0x10"><bounds x="619.11" y="416.33" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW7" inputmask="0x20"><bounds x="658.76" y="416.33" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW7" inputmask="0x40"><bounds x="698.42" y="416.33" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW7" inputmask="0x80"><bounds x="738.07" y="416.33" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW6" inputmask="0x10"><bounds x="619.11" y="454.81" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW6" inputmask="0x20"><bounds x="658.76" y="454.81" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW6" inputmask="0x40"><bounds x="698.42" y="454.81" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW6" inputmask="0x80"><bounds x="738.07" y="454.81" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x10"><bounds x="619.11" y="493.51" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x20"><bounds x="658.76" y="493.51" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x40"><bounds x="698.42" y="493.51" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x80"><bounds x="738.07" y="493.51" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x10"><bounds x="619.11" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x20"><bounds x="658.76" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x40"><bounds x="698.42" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x80"><bounds x="738.07" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW8" inputmask="0x01"><bounds x="61.55" y="469.71" width="25.8" height="18.24"/></element>
+		<element ref="key_rec_w_172_113" inputtag="ROW8" inputmask="0x02"><bounds x="128.94" y="467.48" width="34.47" height="22.68"/></element>
+		<element ref="key_top_w_172_113" inputtag="ROW8" inputmask="0x04"><bounds x="197.44" y="467.48" width="34.47" height="22.68"/></element>
+		<element ref="key_stop_w_172_113" inputtag="ROW8" inputmask="0x08"><bounds x="245.7" y="467.48" width="34.47" height="22.68"/></element>
+		<element ref="key_play_w_172_113" inputtag="ROW8" inputmask="0x10"><bounds x="294.18" y="467.48" width="34.47" height="22.68"/></element>
+		<element ref="key_rew_w_129_91" inputtag="ROW8" inputmask="0x20"><bounds x="352.45" y="469.71" width="25.8" height="18.24"/></element>
+		<element ref="key_ff_w_129_91" inputtag="ROW8" inputmask="0x40"><bounds x="392.04" y="469.71" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x01"><bounds x="61.55" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x02"><bounds x="101.36" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW6" inputmask="0x01"><bounds x="155.18" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW6" inputmask="0x02"><bounds x="194.99" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW5" inputmask="0x01"><bounds x="291.74" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x02"><bounds x="331.55" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x04"><bounds x="371.13" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW5" inputmask="0x08"><bounds x="410.72" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x01"><bounds x="450.53" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x02"><bounds x="490.12" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW4" inputmask="0x04"><bounds x="529.71" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_k_w_129_91" inputtag="ROW4" inputmask="0x08"><bounds x="569.29" y="531.98" width="25.8" height="18.24"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW0" inputmask="0x20"><bounds x="165.64" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW0" inputmask="0x40"><bounds x="207.45" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW0" inputmask="0x80"><bounds x="249.04" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x01"><bounds x="333.55" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x02"><bounds x="375.36" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x04"><bounds x="458.76" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x08"><bounds x="500.57" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x10"><bounds x="542.38" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x20"><bounds x="626.23" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_b_167_198" inputtag="ROW3" inputmask="0x40"><bounds x="667.82" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW3" inputmask="0x80"><bounds x="730.76" y="581.58" width="33.36" height="39.59"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x04"><bounds x="61.55" y="602.26" width="25.8" height="18.24"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW1" inputmask="0x01"><bounds x="102.92" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW1" inputmask="0x02"><bounds x="144.75" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW1" inputmask="0x04"><bounds x="186.59" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW1" inputmask="0x08"><bounds x="228.42" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW1" inputmask="0x10"><bounds x="270.25" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW1" inputmask="0x20"><bounds x="312.09" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW1" inputmask="0x40"><bounds x="353.92" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW1" inputmask="0x80"><bounds x="395.75" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW2" inputmask="0x01"><bounds x="437.59" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW2" inputmask="0x02"><bounds x="479.42" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW2" inputmask="0x04"><bounds x="521.25" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_g_167_198" inputtag="ROW2" inputmask="0x08"><bounds x="563.09" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW2" inputmask="0x10"><bounds x="604.92" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW2" inputmask="0x20"><bounds x="646.75" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW2" inputmask="0x40"><bounds x="688.59" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_big_w_167_198" inputtag="ROW2" inputmask="0x80"><bounds x="730.42" y="652.08" width="33.36" height="39.59"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x08"><bounds x="61.55" y="661.2" width="25.8" height="18.24"/></element>
+		<element ref="key_k_b_129_91" inputtag="ROW0" inputmask="0x10"><bounds x="61.55" y="699.89" width="25.8" height="18.24"/></element>
+		<element ref="key_pad_g_308_397"><bounds x="798.14" y="594.92" width="61.6" height="79.4"/></element>
+		<element ref="key_pad_g_308_397"><bounds x="870.87" y="594.92" width="61.6" height="79.4"/></element>
+		<element name="led_a0" ref="led_g"><bounds x="41" y="63" width="7.8" height="7.8"/></element>
+		<element name="led_68" ref="led_r"><bounds x="541" y="68.2" width="7.8" height="7.8"/></element>
+		<element name="led_69" ref="led_r"><bounds x="580.6" y="68.2" width="7.8" height="7.8"/></element>
+		<element name="led_78" ref="led_r"><bounds x="643.8" y="59" width="7.8" height="7.8"/></element>
+		<element name="led_79" ref="led_r"><bounds x="803.2" y="65.4" width="7.8" height="7.8"/></element>
+		<element name="led_88" ref="led_r"><bounds x="803.2" y="78.6" width="7.8" height="7.8"/></element>
+		<element name="led_89" ref="led_r"><bounds x="803.2" y="91.8" width="7.8" height="7.8"/></element>
+		<element name="led_7b" ref="led_y"><bounds x="620.2" y="189.6" width="5" height="5"/></element>
+		<element name="led_7c" ref="led_y"><bounds x="620.2" y="200.6" width="5" height="5"/></element>
+		<element name="led_6a" ref="led_y"><bounds x="538.2" y="221.2" width="5" height="5"/></element>
+		<element name="led_6b" ref="led_y"><bounds x="538.2" y="231.2" width="5" height="5"/></element>
+		<element name="led_6c" ref="led_y"><bounds x="538.2" y="241.2" width="5" height="5"/></element>
+		<element name="led_6d" ref="led_y"><bounds x="538.2" y="251.2" width="5" height="5"/></element>
+		<element name="led_6e" ref="led_y"><bounds x="538.2" y="261.2" width="5" height="5"/></element>
+		<element name="led_6f" ref="led_y"><bounds x="538.2" y="271.2" width="5" height="5"/></element>
+		<element name="led_8d" ref="led_y"><bounds x="635.2" y="251.2" width="5" height="5"/></element>
+		<element name="led_7d" ref="led_y"><bounds x="613.4" y="310.2" width="5" height="5"/></element>
+		<element name="led_8e" ref="led_y"><bounds x="635.2" y="262.2" width="5" height="5"/></element>
+		<element name="led_7e" ref="led_y"><bounds x="613.4" y="323.4" width="5" height="5"/></element>
+		<element name="led_8f" ref="led_y"><bounds x="635.2" y="273.2" width="5" height="5"/></element>
+		<element name="led_7f" ref="led_y"><bounds x="613.4" y="336.6" width="5" height="5"/></element>
+		<element name="led_9a" ref="led_y"><bounds x="907" y="300.8" width="5" height="5"/></element>
+		<element name="led_9b" ref="led_y"><bounds x="907" y="311" width="5" height="5"/></element>
+		<element name="led_9c" ref="led_y"><bounds x="907" y="321.2" width="5" height="5"/></element>
+		<element name="led_9d" ref="led_y"><bounds x="907" y="331.4" width="5" height="5"/></element>
+		<element name="led_9e" ref="led_y"><bounds x="907" y="341.6" width="5" height="5"/></element>
+		<element name="led_9f" ref="led_y"><bounds x="907" y="351.8" width="5" height="5"/></element>
+		<element name="led_90" ref="led_o"><bounds x="86.46" y="377.41" width="7.78" height="7.78"/></element>
+		<element name="led_22" ref="led_g"><bounds x="613.77" y="404.55" width="7.78" height="7.78"/></element>
+		<element name="led_91" ref="led_o"><bounds x="167.93" y="377.41" width="7.78" height="7.78"/></element>
+		<element name="led_23" ref="led_g"><bounds x="653.52" y="404.55" width="7.78" height="7.78"/></element>
+		<element name="led_92" ref="led_o"><bounds x="249.39" y="377.41" width="7.78" height="7.78"/></element>
+		<element name="led_24" ref="led_g"><bounds x="693.26" y="404.55" width="7.78" height="7.78"/></element>
+		<element name="led_93" ref="led_o"><bounds x="330.86" y="377.41" width="7.78" height="7.78"/></element>
+		<element name="led_25" ref="led_g"><bounds x="733" y="404.55" width="7.78" height="7.78"/></element>
+		<element name="led_94" ref="led_r"><bounds x="142.51" y="448.58" width="7.78" height="7.78"/></element>
+		<element name="led_95" ref="led_g"><bounds x="307.75" y="448.58" width="7.78" height="7.78"/></element>
+		<element name="led_86" ref="led_r"><bounds x="326.65" y="504.85" width="7.78" height="7.78"/></element>
+		<element name="led_85" ref="led_o"><bounds x="326.65" y="520.19" width="7.78" height="7.78"/></element>
+		<element name="led_83" ref="led_g"><bounds x="56.22" y="520.19" width="7.78" height="7.78"/></element>
+		<element name="led_84" ref="led_g"><bounds x="96.03" y="520.19" width="7.78" height="7.78"/></element>
+		<element name="led_70" ref="led_r"><bounds x="178.54" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_71" ref="led_r"><bounds x="220.35" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_72" ref="led_r"><bounds x="262.38" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_73" ref="led_r"><bounds x="346" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_74" ref="led_r"><bounds x="387.81" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_75" ref="led_r"><bounds x="471.66" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_76" ref="led_r"><bounds x="513.47" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_77" ref="led_r"><bounds x="555.28" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_20" ref="led_r"><bounds x="638.9" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_21" ref="led_r"><bounds x="680.94" y="566.9" width="7.78" height="7.78"/></element>
+		<element name="led_00" ref="led_o"><bounds x="115.82" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_01" ref="led_o"><bounds x="157.67" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_02" ref="led_o"><bounds x="199.53" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_03" ref="led_o"><bounds x="241.39" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_04" ref="led_o"><bounds x="283.24" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_05" ref="led_o"><bounds x="325.1" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_06" ref="led_o"><bounds x="366.95" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_07" ref="led_o"><bounds x="408.81" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_10" ref="led_o"><bounds x="450.66" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_11" ref="led_o"><bounds x="492.52" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_12" ref="led_o"><bounds x="534.38" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_13" ref="led_o"><bounds x="576.23" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_14" ref="led_o"><bounds x="618.09" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_15" ref="led_o"><bounds x="659.94" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_16" ref="led_o"><bounds x="701.8" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_17" ref="led_o"><bounds x="743.65" y="637.4" width="7.78" height="7.78"/></element>
+		<element name="led_80" ref="led_o"><bounds x="56.22" y="649.41" width="7.78" height="7.78"/></element>
+		<element ref="knob" id="kb6"><bounds x="88.2" y="66" width="33" height="33"/></element>
+		<element name="knob6" ref="kptr"><bounds x="88.2" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="kb14"><bounds x="169.8" y="66" width="33" height="33"/></element>
+		<element name="knob14" ref="kptr"><bounds x="169.8" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="kb22"><bounds x="251.2" y="66" width="33" height="33"/></element>
+		<element name="knob22" ref="kptr"><bounds x="251.2" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="kb7"><bounds x="332.6" y="66" width="33" height="33"/></element>
+		<element name="knob7" ref="kptr"><bounds x="332.6" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="kb0"><bounds x="455.4" y="150.6" width="33" height="33"/></element>
+		<element name="knob0" ref="kptr"><bounds x="455.4" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb8"><bounds x="515" y="150.6" width="33" height="33"/></element>
+		<element name="knob8" ref="kptr"><bounds x="515" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb16"><bounds x="574.4" y="150.6" width="33" height="33"/></element>
+		<element name="knob16" ref="kptr"><bounds x="574.4" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb1"><bounds x="697" y="150.6" width="33" height="33"/></element>
+		<element name="knob1" ref="kptr"><bounds x="697" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb9"><bounds x="756.4" y="150.6" width="33" height="33"/></element>
+		<element name="knob9" ref="kptr"><bounds x="756.4" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb17"><bounds x="815.8" y="150.6" width="33" height="33"/></element>
+		<element name="knob17" ref="kptr"><bounds x="815.8" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb2"><bounds x="875.2" y="150.6" width="33" height="33"/></element>
+		<element name="knob2" ref="kptr"><bounds x="875.2" y="150.6" width="33" height="33"/></element>
+		<element ref="knob" id="kb10"><bounds x="455.4" y="232" width="33" height="33"/></element>
+		<element name="knob10" ref="kptr"><bounds x="455.4" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb18"><bounds x="574.2" y="232" width="33" height="33"/></element>
+		<element name="knob18" ref="kptr"><bounds x="574.2" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb3"><bounds x="697" y="232" width="33" height="33"/></element>
+		<element name="knob3" ref="kptr"><bounds x="697" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb11"><bounds x="756.4" y="232" width="33" height="33"/></element>
+		<element name="knob11" ref="kptr"><bounds x="756.4" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb19"><bounds x="815.8" y="232" width="33" height="33"/></element>
+		<element name="knob19" ref="kptr"><bounds x="815.8" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb4"><bounds x="875.2" y="232" width="33" height="33"/></element>
+		<element name="knob4" ref="kptr"><bounds x="875.2" y="232" width="33" height="33"/></element>
+		<element ref="knob" id="kb12"><bounds x="455.4" y="309" width="33" height="33"/></element>
+		<element name="knob12" ref="kptr"><bounds x="455.4" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="kb20"><bounds x="515" y="309" width="33" height="33"/></element>
+		<element name="knob20" ref="kptr"><bounds x="515" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="kb5"><bounds x="697" y="309" width="33" height="33"/></element>
+		<element name="knob5" ref="kptr"><bounds x="697" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="kb13"><bounds x="756.4" y="309" width="33" height="33"/></element>
+		<element name="knob13" ref="kptr"><bounds x="756.4" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="kb21"><bounds x="815.8" y="309" width="33" height="33"/></element>
+		<element name="knob21" ref="kptr"><bounds x="815.8" y="309" width="33" height="33"/></element>
+		<element ref="knob" id="recvol"><bounds x="728" y="66" width="33" height="33"/></element>
+		<element ref="kptr" id="recvol_ptr"><bounds x="728" y="66" width="33" height="33"/></element>
+		<element ref="knob" id="mastervol"><bounds x="875.2" y="66" width="33" height="33"/></element>
+		<element ref="kptr" id="mastervol_ptr"><bounds x="875.2" y="66" width="33" height="33"/></element>
+		<element ref="encoder" id="enc0"><bounds x="80.2" y="316.8" width="49" height="49"/></element>
+		<element ref="eptr" id="enc0_ptr"><bounds x="80.2" y="316.8" width="49" height="49"/></element>
+		<element ref="encoder" id="enc1"><bounds x="161.66" y="316.8" width="49" height="49"/></element>
+		<element ref="eptr" id="enc1_ptr"><bounds x="161.66" y="316.8" width="49" height="49"/></element>
+		<element ref="encoder" id="enc2"><bounds x="243.12" y="316.8" width="49" height="49"/></element>
+		<element ref="eptr" id="enc2_ptr"><bounds x="243.12" y="316.8" width="49" height="49"/></element>
+		<element ref="encoder" id="enc3"><bounds x="324.58" y="316.8" width="49" height="49"/></element>
+		<element ref="eptr" id="enc3_ptr"><bounds x="324.58" y="316.8" width="49" height="49"/></element>
+		<element ref="selector" id="effsel"><bounds x="457.8" y="68.4" width="28" height="28"/></element>
+		<element name="effsel" ref="sptr"><bounds x="457.8" y="68.4" width="28" height="28"/></element>
+		<element ref="hit" id="sel0"><bounds x="406" y="83.2" width="43.8" height="8.8"/></element>
+		<element ref="hit" id="sel1"><bounds x="410.2" y="71.4" width="39.6" height="8.8"/></element>
+		<element ref="hit" id="sel2"><bounds x="407.8" y="61" width="48" height="8.8"/></element>
+		<element ref="hit" id="sel3"><bounds x="418" y="55.2" width="48" height="8.8"/></element>
+		<element ref="hit" id="sel4"><bounds x="477.8" y="55.2" width="39.6" height="8.8"/></element>
+		<element ref="hit" id="sel5"><bounds x="488.2" y="61" width="31.2" height="8.8"/></element>
+		<element ref="hit" id="sel6"><bounds x="494" y="71.4" width="27" height="8.8"/></element>
+		<element ref="hit" id="sel7"><bounds x="494" y="83.2" width="27" height="8.8"/></element>
+		<element ref="usata_sopra"><bounds x="0" y="0" width="978" height="805.5"/></element>
+		<element ref="usata_adesivi"><bounds x="0" y="0" width="978" height="805.5"/></element>
+	</view>
 	<script><![CDATA[
 		-- encoder, manopole, selettore e volumi: rotella (patch locale di MAME) o trascinamento verticale
 		local SVC = 0x1c000010
 		file:set_resolve_tags_callback(function()
-			local view = file.views["Panel"]
 			local space = file.device:subdevice("maincpu").spaces["program"]
-			local targets = {}
 			local encpos = { 0, 0, 0, 0 }
 			local vol = { recvol = 128, mastervol = 255 }
 			local sel = 0
@@ -751,6 +1205,8 @@
 				p = math.max(0, math.min(7, p))
 				if p ~= sel then sel = p; send(4, 0, p) end
 			end
+			local function bind(view)
+			local targets = {}
 			for n = 0, 3 do
 				local ptr = view.items["enc" .. n .. "_ptr"]
 				targets[#targets + 1] = { item = view.items["enc" .. n], wheel = 120, drag = 4, step = function(s)
@@ -818,6 +1274,10 @@
 			view:set_pointer_left_callback(function(type, ptr) drags[ptr] = nil end)
 			view:set_pointer_aborted_callback(function(type, ptr) drags[ptr] = nil end)
 			view:set_forget_pointers_callback(function() drags = {} end)
+			end
+			for _, name in ipairs({ "Panel", "Disegno", "Usata" }) do
+				if file.views[name] then bind(file.views[name]) end
+			end
 		end)
 	]]></script>
 </mamelayout>

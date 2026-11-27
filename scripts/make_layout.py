@@ -671,16 +671,44 @@ LOGO_PNG = (454.04, 190.28, 86.67, 15.70)   # x, y, larghezza, altezza in punti 
 w('\t<element name="logo"><image file="logo.png"/></element>')
 I('\t\t<element ref="logo"><bounds %s/></element>' % bx(*LOGO_PNG))
 
+# vista principale "Panel": la grafica dell'utente (GUI_references/pannello_emulatoreCP.png, copiata in
+# artwork/rs7000/pannello_cp.png; stesse misure dell'istantanea, 4 pixel per punto) come sfondo, con sopra solo le
+# parti vive: schermo, display, tasti, LED, manopole, encoder, selettore. Il pannello disegnato dal codice resta
+# nella vista "Disegno".
+w('\t<element name="pannello_cp"><image file="pannello_cp.png"/></element>')
+w('\t<element name="nero"><rect><color red="0.05" green="0.05" blue="0.05"/></rect></element>')
+X7, Y7 = q16(290.0, 175.3)
+live = [it for it in items[1:] if 'ref="t' not in it and 'ref="logo"' not in it]
 w('\t<view name="Panel">')
+out.append('\t\t<element ref="pannello_cp"><bounds x="0" y="0" width="%g" height="%g"/></element>' % (L(PW), L(PH)))
+out.append('\t\t<element ref="nero"><bounds %s/></element>' % bx(X7 + 0.8, Y7 + 0.8, 51.5 * 1.112 - 1.6, 19.8 * 1.112 - 1.6))
+out.extend(live)
+w('\t</view>')
+w('\t<view name="Disegno">')
 out.extend(items)
+w('\t</view>')
+
+# vista "Usata": la stessa macchina vissuta (grafica di scripts/make_usata.py): usura sotto i comandi, vetro dell'LCD
+# rotto sopra lo schermo, stampa sbiadita e graffi sopra tutto, adesivi. Si sceglie con -view Usata (rs7k.sh usata).
+U_FULL = (OX, OY, 1956 / 4.0, 1611 / 4.0)                 # immagini a 4 pixel per punto, come pannello_emulatore.png
+U_GLASS = (OX + 40 / 4.0, OY + 260 / 4.0, 820 / 4.0, 385 / 4.0)
+for nm in ('sotto', 'vetro', 'sopra', 'adesivi'):
+    w('\t<element name="usata_%s"><image file="usata_%s.png"/></element>' % (nm, nm))
+used = lambda nm, b_: '\t\t<element ref="usata_%s"><bounds %s/></element>' % (nm, bx(*b_))
+assert items[1].lstrip().startswith('<screen')
+w('\t<view name="Usata">')
+# base: la stessa grafica CircuitPusher della vista Panel (pannello_cp.png) con sopra le sole parti vive
+bg_cp = '\t\t<element ref="pannello_cp"><bounds x="0" y="0" width="%g" height="%g"/></element>' % (L(PW), L(PH))
+nero7 = '\t\t<element ref="nero"><bounds %s/></element>' % bx(X7 + 0.8, Y7 + 0.8, 51.5 * 1.112 - 1.6, 19.8 * 1.112 - 1.6)
+assert live[0].lstrip().startswith('<screen')
+out.extend([bg_cp, used('sotto', U_FULL), nero7, live[0], used('vetro', U_GLASS)] + live[1:] +
+           [used('sopra', U_FULL), used('adesivi', U_FULL)])
 w('\t</view>')
 w('''\t<script><![CDATA[
 \t\t-- encoder, manopole, selettore e volumi: rotella (patch locale di MAME) o trascinamento verticale
 \t\tlocal SVC = 0x1c000010
 \t\tfile:set_resolve_tags_callback(function()
-\t\t\tlocal view = file.views["Panel"]
 \t\t\tlocal space = file.device:subdevice("maincpu").spaces["program"]
-\t\t\tlocal targets = {}
 \t\t\tlocal encpos = { 0, 0, 0, 0 }
 \t\t\tlocal vol = { recvol = 128, mastervol = 255 }
 \t\t\tlocal sel = 0
@@ -689,6 +717,8 @@ w('''\t<script><![CDATA[
 \t\t\t\tp = math.max(0, math.min(7, p))
 \t\t\t\tif p ~= sel then sel = p; send(4, 0, p) end
 \t\t\tend
+\t\t\tlocal function bind(view)
+\t\t\tlocal targets = {}
 \t\t\tfor n = 0, 3 do
 \t\t\t\tlocal ptr = view.items["enc" .. n .. "_ptr"]
 \t\t\t\ttargets[#targets + 1] = { item = view.items["enc" .. n], wheel = 120, drag = 4, step = function(s)
@@ -756,6 +786,10 @@ w('''\t<script><![CDATA[
 \t\t\tview:set_pointer_left_callback(function(type, ptr) drags[ptr] = nil end)
 \t\t\tview:set_pointer_aborted_callback(function(type, ptr) drags[ptr] = nil end)
 \t\t\tview:set_forget_pointers_callback(function() drags = {} end)
+\t\t\tend
+\t\t\tfor _, name in ipairs({ "Panel", "Disegno", "Usata" }) do
+\t\t\t\tif file.views[name] then bind(file.views[name]) end
+\t\t\tend
 \t\tend)
 \t]]></script>''')
 w('</mamelayout>')

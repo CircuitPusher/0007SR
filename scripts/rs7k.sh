@@ -8,6 +8,7 @@
 #   rs7k.sh ls                       elenco dei file sulla scheda
 #   rs7k.sh estrai CARTELLA          copia i file della scheda in CARTELLA (es. i salvataggi fatti nell'emulatore)
 #   rs7k.sh midi [FILE...]           come l'avvio, con MIDI OUT A su "IAC Driver Bus 1" e MIDI IN da "IAC Driver Bus 2"
+#   rs7k.sh usata [FILE...]          come l'avvio, con la vista "Usata" (macchina vissuta: vetro rotto, adesivi)
 #   rs7k.sh aiuto                    questo testo
 #
 # I file vanno nella root della scheda con nomi 8.3 (es. 01BIGBT4.R2A). Per uno stile .R2A/.R2P viene copiato anche
@@ -25,13 +26,13 @@ MAME=$ROOT/MAME
 CARD=${RS7K_CARD:-$MAME/nvram/rs7000/smartmedia}   # RS7K_CARD: altra immagine (prove)
 SM=$ROOT/scripts/smartmedia.py
 
-uso() { sed -n '2,19p' $SELF | sed 's/^# \{0,1\}//'; }
+uso() { sed -n '2,20p' $SELF | sed 's/^# \{0,1\}//'; }
 
 mame_aperto() { pgrep -qx rs7k }
 
 avvia() {
 	cd $MAME
-	exec ./rs7k rs7000 -rompath roms -view Panel ${=RS7K_OPTS} "$@"
+	exec ./rs7k rs7000 -rompath roms -view ${RS7K_VIEW:-Panel} ${=RS7K_OPTS} "$@"
 }
 
 # lista dei file da caricare (percorsi assoluti), con il campione abbinato allo stile
@@ -91,6 +92,11 @@ case $1 in
 		shift
 		(( $# )) && scrivi_scheda vecchi "$@"
 		avvia -midiout1 "IAC Driver Bus 1" -midiin "IAC Driver Bus 2"
+		;;
+	usata)
+		shift
+		(( $# )) && scrivi_scheda vecchi "$@"
+		RS7K_VIEW=Usata avvia
 		;;
 	"") avvia ;;
 	*) scrivi_scheda vecchi "$@"; avvia ;;
