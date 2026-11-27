@@ -20,8 +20,8 @@ import math
 import os
 
 S = 2.0                     # unita' del layout per punto
-OX, OY = 61.5, 155.3        # angolo del pannello (p.12)
-PW, PH = 489.0, 428.4       # dimensioni del pannello in punti
+OX, OY = 61.5, 181.0        # angolo del pannello (p.12; fascia alta stretta come nella foto della macchina)
+PW, PH = 489.0, 402.7       # dimensioni del pannello in punti
 
 
 def q16(x, y):
@@ -168,9 +168,9 @@ rect(OX + 0.3, OY + 0.3, PW - 0.6, PH - 0.6, stroke='#7b7e81', sw=0.6, rx=4)
 # striscia superiore e divisione
 line(122.1, 239.8, 546.4, 239.8, '#8d9093', 0.8)
 # riquadri MASTER EFFECT / SAMPLING
-rect(72.3, 198.2, 379.0, 41.3, stroke=INK, sw=0.7)
+pass   # (contorno MASTER EFFECT/SAMPLING tolto: la macchina ha solo le barre dei titoli)
 rect(77.6, 199.5, 248.8, 6.4, fill=INK); rect(328.5, 199.5, 121.4, 6.4, fill=INK)
-line(327.4, 198.2, 327.4, 239.5, INK, 0.7)
+pass
 # finestra dell'LCD con le scale sopra e sotto
 rect(77.0, 250.0, 195.9, 88.0, fill=WINDOW, stroke='#55585c', sw=0.8, rx=1.5)
 for cx in [113.85 + i * 40.73 for i in range(4)]:
@@ -191,7 +191,7 @@ for (x, y, w, h), (bx_, by, bw) in [((276.6, 243.3, 115.1, 41.6), (280.1, 245.1,
                                      ((399.3, 284.9, 138.6, 38.0), (402.3, 286.2, 133.2)),
                                      ((276.6, 323.5, 115.1, 38.1), (280.1, 324.3, 108.2)),
                                      ((399.3, 322.9, 138.6, 38.6), (402.2, 324.2, 133.2))]:
-    rect(x, y, w, h, stroke=INK, sw=0.7)
+    pass   # contorno del gruppo tolto
     rect(bx_, by, bw, 4.8, fill=INK)
 # SELECT: parentesi verso i due LED
 A('<polyline points="374.4,277.0 380.5,277.0 380.5,282.5 374.4,282.5" fill="none" stroke="%s" stroke-width="0.5"/>' % INK)
@@ -284,10 +284,27 @@ X, Y = q16(112.0, 236.6); poly([(X, Y), (X + 2.5, Y - 1.4), (X + 2.5, Y + 1.4)],
 X, Y = q16(127.0, 236.6); poly([(X, Y), (X - 2.5, Y - 1.4), (X - 2.5, Y + 1.4)], fill=INK)
 line(*q16(114.0, 236.6), *q16(125.0, 236.6), INK, 0.5)
 # logo YAMAHA (diapason stilizzato) e RS7000
-circ(82.5, 193.0, 4.7, stroke=INK, sw=0.8)
-for k in range(3):
-    a = math.radians(90 + 120 * k)
-    line(82.5, 193.0, 82.5 + 4.0 * math.cos(a), 193.0 - 4.0 * math.sin(a), INK, 0.9)
+pass   # emblema tolto
+# modello "0007SR" come il logo RS7000: lettere larghe e squadrate tra la barra SAMPLING e il bordo destro;
+# "0007" con contorno spesso, "SR" con doppio filo sottile (sulla macchina "RS" ha un carattere diverso da "7000")
+def logo_glyph(ch, x, y, w, h):
+    r, m = x + w, y + h / 2
+    c = 2.6   # raggio degli angoli dello 0
+    return {'0': ('M%.2f,%.2f H%.2f A%g,%g 0 0 1 %.2f,%.2f V%.2f A%g,%g 0 0 1 %.2f,%.2f H%.2f A%g,%g 0 0 1 %.2f,%.2f '
+                  'V%.2f A%g,%g 0 0 1 %.2f,%.2f Z') % (x + c, y, r - c, c, c, r, y + c, y + h - c, c, c, r - c, y + h,
+                                                     x + c, c, c, x, y + h - c, y + c, c, c, x + c, y),
+            '7': 'M%.2f,%.2f H%.2f V%.2f' % (x, y, r, y + h),
+            'S': 'M%.2f,%.2f H%.2f V%.2f H%.2f V%.2f H%.2f' % (r, y, x, m, r, y + h, x),
+            'R': 'M%.2f,%.2f V%.2f H%.2f V%.2f H%.2f M%.2f,%.2f L%.2f,%.2f' % (x, y + h, y, r, m, x, x + w * 0.45, m, r, y + h)}[ch]
+LG_X, LG_Y, LG_W, LG_H, LG_GAP = 451.0, 195.0, 11.6, 10.8, 2.6
+for k, ch in enumerate(''):   # marchio e nome tolti (l'utente fara' la sua grafica)
+    d = logo_glyph(ch, LG_X + k * (LG_W + LG_GAP), LG_Y, LG_W, LG_H)
+    if ch in '07':
+        A('<path d="%s" fill="none" stroke="%s" stroke-width="2.6" stroke-linejoin="round"/>' % (d, INK))
+        A('<path d="%s" fill="none" stroke="%s" stroke-width="1.0" stroke-linejoin="round"/>' % (d, PANEL_HI))
+    else:
+        A('<path d="%s" fill="none" stroke="%s" stroke-width="1.5" stroke-linejoin="miter"/>' % (d, INK))
+        A('<path d="%s" fill="none" stroke="%s" stroke-width="0.6" stroke-linejoin="miter"/>' % (d, PANEL_HI))
 panel_svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="%g" height="%g" viewBox="%g %g %g %g">' %
              (L(PW), L(PH), OX, OY, PW, PH)) + ''.join(svg) + '</svg>'
 
@@ -299,10 +316,6 @@ def T16(s, x, y, size=3.4, align='l', col='k'):
     X, Y = q16(x, y)
     texts.append((s, X, Y, size * 1.112, align, col))
 
-T('YAMAHA', 89.5, 197.0, 9.2)
-T('MUSIC PRODUCTION STUDIO', 545.0, 192.7, 3.7, 'r')
-T('Integrated Sampling Sequencer', 545.0, 196.6, 3.3, 'r')
-T('RS7000', 498.0, 209.5, 13.0, 'c')
 T('MASTER EFFECT', 202.0, 204.6, 5.4, 'c', 'w'); T('SAMPLING', 389.2, 204.6, 5.4, 'c', 'w')
 T('EFFECT', 87.1, 213.4); T('ON/OFF', 87.1, 216.7)
 for (px, py), name in SEL_POS:
@@ -417,9 +430,20 @@ SYMS = {
     'play': '<polygon points="41,41 41,69 64,55" fill="#1a1a1a"/>',
     'rew': '', 'ff': '',
 }
+# colori dei tasti dalla foto della macchina (GUI_references/): bianchi, grigi (tracce 1-4 e 9-12) e neri
+WHITE_KEYS = {0x40, 0x30, 0x31, 0x28, 0x23, 0x3c, 0x3d, 0x3e, 0x3f, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x56, 0x1f,
+              0x0c, 0x0d, 0x0e, 0x0f, 0x14, 0x15, 0x16, 0x17}
+GREY_KEYS = {0x08, 0x09, 0x0a, 0x0b, 0x10, 0x11, 0x12, 0x13}
+KEYCOL = {  # colore: (riflesso in alto, faccia, faccia premuta)
+    'w': ('#ffffff', '#e6e6e2', '#c4c4c0'),
+    'g': ('#c9ccd0', '#9a9ea3', '#7c8085'),
+    'b': ('#5a5c60', '#2c2d30', '#18191b'),
+}
+def key_color(code):
+    return 'w' if code in WHITE_KEYS else 'g' if code in GREY_KEYS else 'b'
 key_elems = {}
-def key_elem(w_, h_, style):
-    nm = 'key_%s_%d_%d' % (style, round(w_ * 10), round(h_ * 10))
+def key_elem(w_, h_, style, col='g'):
+    nm = 'key_%s_%s_%d_%d' % (style, col, round(w_ * 10), round(h_ * 10))
     if nm in key_elems:
         return nm
     key_elems[nm] = True
@@ -427,16 +451,17 @@ def key_elem(w_, h_, style):
     sym = SYMS.get(style, '')
     if sym:
         sym = '<g transform="translate(0,%g)">%s</g>' % ((vh - 110) / 2 + 0, sym)
-    face0 = '#b3b6b9' if style != 'pad' else '#7a7d81'
-    face1 = '#8a8d91' if style != 'pad' else '#5e6165'
+    hi, face0, face1 = KEYCOL[col]
+    if style == 'pad':
+        face0, face1 = '#8e9196', '#6f7277'
     def one(face, off):
         return ('<svg xmlns="http://www.w3.org/2000/svg" width="%g" height="%g" viewBox="0 0 %g %g">'
-                '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e4e6e8"/>'
+                '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="%s"/>'
                 '<stop offset="1" stop-color="%s"/></linearGradient></defs>'
                 '<rect x="0" y="0" width="%g" height="%g" rx="7" fill="#1c1c1c"/>'
                 '<rect x="5" y="%g" width="%g" height="%g" rx="5" fill="url(#g)"/>'
                 '<rect x="5" y="%g" width="%g" height="%g" rx="5" fill="%s"/>'
-                '%s</svg>') % (vw, vh, vw, vh, face, vw, vh, 4 + off, vw - 10, vh - 10, 6 + off, vw - 10, vh - 13, face,
+                '%s</svg>') % (vw, vh, vw, vh, hi, face, vw, vh, 4 + off, vw - 10, vh - 10, 6 + off, vw - 10, vh - 13, face,
                                sym if off == 0 else sym.replace('translate(0,', 'translate(0,2+'))
     pad_rings = ''
     if style == 'pad':
@@ -453,9 +478,25 @@ def key_elem(w_, h_, style):
       % (nm, cdata(s0), cdata(s1)))
     return nm
 
-w('\t<element name="led"><disk state="0"><color red="0.30" green="0.07" blue="0.06"/></disk>'
-  '<disk state="1"><color red="1.0" green="0.16" blue="0.08"/></disk>'
-  '<disk state="1"><bounds x="0.22" y="0.18" width="0.36" height="0.36"/><color red="1.0" green="0.75" blue="0.65"/></disk></element>')
+# colori dei LED dalla foto: verdi (KEYBOARD, ARPEGGIO, PLAY, modi, EFFECT), arancio (F1-F4, tracce, MUTE, SCENE),
+# gialli (LFO, AMP/FILTER/PITCH, portamento, filtri, SELECT), rossi gli altri
+LEDCOL = {'r': ((0.30, 0.07, 0.06), (1.0, 0.16, 0.08), (1.0, 0.75, 0.65)),
+          'g': ((0.07, 0.22, 0.08), (0.20, 1.0, 0.25), (0.80, 1.0, 0.80)),
+          'o': ((0.30, 0.14, 0.04), (1.0, 0.50, 0.08), (1.0, 0.85, 0.60)),
+          'y': ((0.28, 0.24, 0.05), (1.0, 0.88, 0.15), (1.0, 1.0, 0.75))}
+def led_color(code):
+    if code in (0x83, 0x84, 0x95, 0x22, 0x23, 0x24, 0x25, 0xa0):
+        return 'g'
+    if code in (0x90, 0x91, 0x92, 0x93, 0x80, 0x85) or code < 0x08 or 0x10 <= code < 0x18:
+        return 'o'
+    if 0x6a <= code <= 0x6f or 0x7b <= code <= 0x7f or 0x8d <= code <= 0x8f or 0x9a <= code <= 0x9f:
+        return 'y'
+    return 'r'
+for k, (off, on, hl) in LEDCOL.items():
+    w('\t<element name="led_%s"><disk state="0"><color red="%g" green="%g" blue="%g"/></disk>'
+      '<disk state="1"><color red="%g" green="%g" blue="%g"/></disk>'
+      '<disk state="1"><bounds x="0.22" y="0.18" width="0.36" height="0.36"/><color red="%g" green="%g" blue="%g"/></disk>'
+      '</element>' % (k, *off, *on, *hl))
 w('\t<element name="dig"><led7seg><color red="1.0" green="0.12" blue="0.06"/></led7seg></element>')
 # corpo della manopola (punti p.12 -> SVG)
 w('\t<element name="knob"><image><data>%s</data></image></element>' % cdata(
@@ -471,8 +512,8 @@ w('\t<element name="knob"><image><data>%s</data></image></element>' % cdata(
     '</svg>'))
 w('\t<element name="encoder"><image><data>%s</data></image></element>' % cdata(
     '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">'
-    '<defs><radialGradient id="r" cx="0.5" cy="0.5" r="0.5"><stop offset="0.6" stop-color="#9da0a4"/>'
-    '<stop offset="1" stop-color="#6e7175"/></radialGradient>'
+    '<defs><radialGradient id="r" cx="0.5" cy="0.5" r="0.5"><stop offset="0.6" stop-color="#3a3c3f"/>'
+    '<stop offset="1" stop-color="#1c1d1f"/></radialGradient>'
     '<radialGradient id="c" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#5a5d61"/>'
     '<stop offset="1" stop-color="#151617"/></radialGradient></defs>'
     '<circle cx="50" cy="50" r="49.5" fill="url(#r)" stroke="#2a2a2a" stroke-width="1"/>'
@@ -531,7 +572,7 @@ for d in range(4):
     I('\t\t<element name="digit%d" ref="dig"><bounds %s/></element>' % (d, bx(X + d * 12.4, Y, 10.4, 17.4)))
 # tasti
 for code, x, y, kw, kh, style in KEYS:
-    nm = key_elem(kw, kh, style)
+    nm = key_elem(kw, kh, style, key_color(code))
     if code == 0x58:
         tag, mask = 'PANEL', 0x01
     else:
@@ -544,7 +585,7 @@ for x in (444.9, 477.6):
     I('\t\t<element ref="%s"><bounds %s/></element>' % (nm, bx(X, Y, 27.7 * 1.112, 35.7 * 1.112)))
 # LED
 for code, x, y, d in LEDS:
-    I('\t\t<element name="led_%02x" ref="led"><bounds %s/></element>' % (code, bx(x, y, d, d)))
+    I('\t\t<element name="led_%02x" ref="led_%s"><bounds %s/></element>' % (code, led_color(code), bx(x, y, d, d)))
 # manopole
 for (cx, cy), slot, _ in KNOBS:
     I('\t\t<element ref="knob" id="kb%d"><bounds %s/></element>' % (slot, bx(cx - KN, cy - KN, 2 * KN, 2 * KN)))
@@ -564,11 +605,65 @@ for i, ((px, py), name) in enumerate(SEL_POS):
     x = px - wd if px < SEL_C[0] else px
     I('\t\t<element ref="hit" id="sel%d"><bounds %s/></element>' % (i, bx(x, py - 2.6, wd, 4.4)))
 # testo
-for s, x, y, size, align, col in texts:
-    nm = text_elem(s, align, col)
-    wd = max(len(s) * size * 0.75, size)
+TEXT_PLUS = 2.0   # scritte 2 punti piu' grandi, meno dove si sovrapporrebbero ad altre scritte
+CHAR_W = 0.64     # larghezza media di un carattere / altezza
+def text_box(i, size):
+    s, x, y, _, align, _ = texts[i]
+    wd = max(len(s) * size * CHAR_W, size)
     x0 = {'l': x, 'r': x - wd, 'c': x - wd / 2}[align]
-    I('\t\t<element ref="%s"><bounds %s/></element>' % (nm, bx(x0, y - size * 0.80, wd, size * 1.0)))
+    x0, x1 = max(x0, OX), min(x0 + wd, OX + PW)   # dentro il pannello (la vista non si allarga)
+    return x0, y - size * 0.78, x1, y + size * 0.12
+# scritte bianche sulle barrette nere e scritte vicine a riquadri o LED: crescono meno
+NEAR_ART = {'MUTE', 'SCENE', 'FINGERED', 'FULL TIME', 'OFF', 'PATTERN', 'PATT', 'CHAIN', 'SONG', 'UTILITY',
+            'KEY-', 'BOARD', 'ARPEGGIO', 'ON', 'STORE', 'S&H', 'PGM', 'USER', 'AMP', 'FILTER', 'PITCH'}
+def plus_of(t):
+    if t[5] == 'w' and t[3] < 4.0:
+        return 0.8
+    if t[0] in NEAR_ART and t[3] < 4.0:
+        return 1.0
+    return TEXT_PLUS
+sizes = [t[3] + plus_of(t) for t in texts]
+for _ in range(60):   # riduce a passi le scritte che si toccano, mai sotto la misura originale
+    boxes = [text_box(i, sz) for i, sz in enumerate(sizes)]
+    hit = set()
+    for i in range(len(texts)):
+        a = boxes[i]
+        for j in range(i + 1, len(texts)):
+            b = boxes[j]
+            if a[0] < b[2] - 0.2 and b[0] < a[2] - 0.2 and a[1] < b[3] - 0.1 and b[1] < a[3] - 0.1:
+                hit.update((i, j))
+    hit = [i for i in hit if sizes[i] > texts[i][3]]
+    if not hit:
+        break
+    for i in hit:
+        sizes[i] = max(texts[i][3], sizes[i] - 0.25)
+# stessa misura per le scritte della stessa riga (stessa misura originale, stessa linea di base)
+rows = {}
+for i, t in enumerate(texts):
+    rows.setdefault((round(t[2], 1), t[3], t[5]), []).append(i)
+for i, t in enumerate(texts):   # e delle colonne di nomi allineati a sinistra (LED dei filtri, MIDI...)
+    if t[4] == 'l':
+        rows.setdefault(('col', round(t[1], 1), t[3], t[5]), []).append(i)
+for _ in range(2):
+  for idx in rows.values():
+      m = min(sizes[i] for i in idx)
+      for i in idx:
+          sizes[i] = m
+for i, (s, x, y, _, align, col) in enumerate(texts):
+    x0, y0, x1, _ = text_box(i, sizes[i])
+    nm = text_elem(s, align, col)
+    I('\t\t<element ref="%s"><bounds %s/></element>' % (nm, bx(x0, y0, x1 - x0, sizes[i] * 1.0)))
+print('scritte ridotte per non sovrapporsi:', sum(1 for i, t in enumerate(texts) if sizes[i] < t[3] + TEXT_PLUS), 'su', len(texts))
+
+# marca e modello: nello spazio libero sopra i riquadri, staccati dai comandi, in grassetto (copie spostate)
+LOGOS = []   # il modello 0007SR e' disegnato nel pannello (SVG)
+for s_, x, y, size, align in LOGOS:
+    nm = text_elem(s_, align, 'k')
+    wd = len(s_) * size * 0.66
+    x0 = x if align == 'l' else x - wd
+    for dx in (0, 0.35, 0.7):
+        for dy in (0, 0.3):
+            I('\t\t<element ref="%s"><bounds %s/></element>' % (nm, bx(x0 + dx, y - size * 0.78 + dy, wd, size)))
 
 w('\t<view name="Panel">')
 out.extend(items)

@@ -56,6 +56,8 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   `MAME/src/mame/yamaha/rs7000.cpp` e registrato in `MAME/src/mame/mame.lst` (`@source:yamaha/rs7000.cpp`);
   compilare con `make SUBTARGET=rs7k SOURCES=src/mame/yamaha/rs7000.cpp -j8`, avviare con
   `./rs7k rs7000 -rompath roms` (con `-log` scrive `error.log`: senza kernel diventa enorme).
+  Da qualsiasi cartella: `scripts/rs7k.sh [FILE...]` avvia (vista Panel) dopo aver messo i file sulla SmartMedia;
+  `rs7k.sh carica|nuova|ls|estrai|midi|aiuto` (usa smartmedia.py, solo a MAME chiuso, copia in smartmedia.bak).
   Il driver `ympsr2000.cpp` (SH7709 + SED1335 + SWP30) e' il modello per il nostro driver RS7000.
   `scripts/smartmedia.py crea|ls|estrai|controlla SCHEDA` gestisce la SmartMedia da 32 MB dell'emulatore
   (`MAME/nvram/rs7000/smartmedia`, MAME chiuso); `scripts/rs7k_seq.lua` = prove automatiche (`-autoboot_script`).
