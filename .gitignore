@@ -1,4 +1,8 @@
 # Materiale Yamaha o di terzi: solo locale, mai nel repository
+# Codice decompilato dal firmware (rigenerabile con scripts/gdecomp.sh dalla propria copia del .PGM)
+exports/
+*.PGM
+*.pgm
 Firmware/
 Manuals/
 RS7000FGrp/
@@ -17,3 +21,6 @@ __pycache__/
 # Pacchetti di campioni scaricati (di terzi)
 vrom/Samplepack/
 vrom/freesound_preview/
+# Note e immagini personali
+.obsidian/
+GUI_references/
