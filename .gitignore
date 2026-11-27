@@ -9,6 +9,7 @@ RS7000FGrp/
 Online_Yamaha RS7000/
 ROM/
 Datasheet/
+YAMAHA_AIEB2_SM/
 CPU/*.pdf
 vrom/samples/
 # Sorgenti MAME scaricati (repository git a parte)

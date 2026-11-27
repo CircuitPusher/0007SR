@@ -4,7 +4,9 @@ Progetto di studio personale. Il firmware, i manuali e i dati Yamaha non sono re
 
 ## Firmware, manuali, dati di fabbrica
 - **Yamaha Corporation**: firmware RS7000 OS v1.22 (`0532OS_.PGM`), Owner's Manual e Service Manual, contenuto del
-  CD originale (`RS7000FGrp/RS7000 Original CD/`: `AUTOLD_1/2.R2A/.R3A`, `rs7000.pdf`). Yamaha, RS7000, RM1x e XG
+  CD originale (`RS7000FGrp/RS7000 Original CD/`: `AUTOLD_1/2.R2A/.R3A`, `rs7000.pdf`), Service Manual della scheda
+  AIEB2 (`YAMAHA_AIEB2_SM/`, con i datasheet dei produttori dei componenti: AKM, Analog Devices, Cypress, Renesas,
+  Toshiba, TI). Yamaha, RS7000, RM1x e XG
   sono marchi di Yamaha Corporation; questo progetto non e' affiliato a Yamaha.
 
 ## yamaha-rs7000 (riferimento sul firmware)

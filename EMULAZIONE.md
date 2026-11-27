@@ -296,6 +296,36 @@ tecnici in SPEC 5d.
    simulazione Python del programma scaricato (sinusoide in ingresso) da' -9 dB a 440 Hz e -37 dB a 6 kHz.
    Non confrontato con una macchina vera. Prova: `scripts/rs7k_seq.lua` con l'azione `S<n>` (selettore MASTER
    EFFECT, 6 = LO-FI) e `EFFECT ON/OFF`.
+16. **Scheda AIEB2** (2026-11-27): opzione I/O (6 uscite ASSIGNABLE OUT, DIGITAL/OPTICAL IN e OUT) su CN16.
+   Fonti: service manual AIEB2 e datasheet in `YAMAHA_AIEB2_SM/` (non redistribuire), service manual RS7000 (test
+   10-11 e 16-17), Owner's Manual p.20 e 110 (OUTPUT SEL). Dal firmware:
+   - **Interfaccia CPU**: un solo latch a 8 bit in scrittura a `0xB8140000` (/CS6 slot 5) e due ingressi su PGDR.
+     Latch: bit 0 clock seriale (impulso 1->0, `8c114f70`), bit 4 dato (LSB prima), bit 1 = carico del DIR2 (a 0 il
+     DIR2 manda 32 bit di stato su **PGDR bit 3**, `8c11509c`), bit 2 basso = parola di 25 bit alla GAW (`8c114cfe`,
+     campi presi dalla SRAM `0x18000028-2B` e impacchettati da `8c0fc216`: 1 bit da 0x2B, 4 x 3 bit da 0x2A,
+     4 x 2 bit da 0x29, 4 x 1 bit da 0x28), bit 2 e 3 bassi = parole di 6 o 34 bit al lato trasmissione
+     (`8c114f9a`, DIT2/SRC [?]), bit 5 = prova di presenza: la scheda lo rimanda **invertito su PGDR bit 2**.
+   - **Rilevamento** (`8c114d98`, chiamato all'avvio da `8c010178` con argomento 0): scrive bit 5 = 1 e poi 0, legge
+     PGDR bit 2; risultato 3 (0 poi 1) = presente, altrimenti -40000. La console stampa "AIEB1 exist" o
+     "AIEB1 is not exist". Nessuna firma da leggere: la parola "RMSX" (0x524D5358) che il firmware manda e' il nome
+     in codice del firmware ("Welcome to the RMSx console world"), scritta al trasmettitore insieme a 0x504.
+   - Il tone generator tiene un suo flag (`8c0ac6cc` -> `0x8C517963`) che allarga i range di alcuni parametri
+     (es. sorgente di campionamento DIGITAL/OPTICAL, `8c0ac254`).
+   - **Audio**: OUTPUT SEL della traccia sceglie una riga della tabella di rotte del mixer SWP30 a `802dd9b6`
+     (codici di uscita `802dd970`: 00 L&R, 08/09/0A AS1&2/3&4/5&6, 40-45 AS1-AS6). Misurato in MAME: AS1&2 =
+     uscita 9 del mixer, che rientra come MEG m22/m23 e va su **MELO 4**; AS3&4 = **MELO 5**; AS5&6 = **MELO 6**; le
+     uscite mono usano un lato della coppia (AS1 = sinistro di MELO 4). **MELO 7** porta il mix stereo (identico al
+     DAC, con effetti master): usato per DIGITAL/OPTICAL OUT. Le uscite AS non hanno Master EQ/Effect, come dice il
+     manuale.
+   Nel driver: opzione "AIEB2 I/O expansion board" (default Installed), latch e PGDR, registro dei frame seriali
+   (`LOG_AIEB`, con `-verbose`), altoparlante `aieb` a 8 canali (AS1-AS6, DIGITAL L/R) mappato solo su richiesta
+   dall'OSD (scheda audio multicanale; con `-wavwrite` finiscono nel WAV dopo i 2 canali principali). MAME scala le
+   MELO 32 volte sotto i DAC: guadagno 32 sulle rotte. **Verificato** con `01BIGBT4` (section A, solo traccia 16):
+   L&R -> DIGITAL uguale al principale; AS1&2, AS3&4, AS5&6 e AS5 escono solo sui jack giusti; senza scheda il
+   firmware stampa "is not exist" e le uscite sono mute.
+   Mancano [?]: il livello della GAW (0/+6/+12/+18 dB, probabilmente i campi da 0x29: UTILITY "AS1&2 OUT LEVEL" e
+   "STEREO OUT LEVEL") non e' applicato; DIGITAL/OPTICAL IN e' sempre muto (stato del DIR2 letto come 0); i test 16-17
+   del Test Program (anello DIT->DIR) non sono emulati.
 
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,

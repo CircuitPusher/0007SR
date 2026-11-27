@@ -64,7 +64,8 @@
 #define LOG_WAVE  (1U << 7)   // wave memory transfers through the SWP30B
 #define LOG_SMC   (1U << 8)   // SmartMedia commands and power
 #define LOG_SMCA  (1U << 9)   // SmartMedia addresses
-#define KLOG_MASK (LOG_KERN) // add LOG_MIDI, LOG_WAVE, LOG_SVC (every service call) as needed
+#define LOG_AIEB  (1U << 10)  // AIEB2 board: serial words sent to its chips
+#define KLOG_MASK (LOG_KERN | LOG_AIEB) // add LOG_MIDI, LOG_WAVE, LOG_SVC (every service call) as needed
 #define KLOG(mask, ...) do { if (KLOG_MASK & (mask)) osd_printf_verbose(__VA_ARGS__); } while (0)
 
 
@@ -172,6 +173,32 @@ private:
 	u8 m_pddr = 0;
 	u8 pddr_r() { return (m_pddr & 0xfe) | (m_panel->read() & 0x01); }
 	void pddr_w(u8 data) { m_pddr = data; }
+	// AIEB2 I/O expansion board (option on CN16, Owner's Manual p.20, AIEB2 service manual). The CPU sees one
+	// write-only 8-bit latch at 0xB8140000 (/CS6 slot 5) and two input pins on port G; everything else on the
+	// board is serial audio (MEL lines from the SWP30 into the GAW gate array, 3 x AK4393 DAC = AS1-AS6, DIT2 =
+	// DIGITAL/OPTICAL OUT, DIR2 + AD1893 SRC = DIGITAL/OPTICAL IN). Latch bits (driver 8c114bfc-8c115d70):
+	//   bit 0 serial clock (pulsed 1 -> 0 per bit, 8c114f70), bit 4 serial data (LSB first)
+	//   bit 1 DIR2 load (0 = DIR2 shifts its 32-bit status out on PGDR bit 3, 8c11509c)
+	//   bit 2 low alone: 25-bit words to the GAW (8c114cfe, fields from the battery SRAM 0x18000028-2B packed by
+	//         8c0fc216; 0x550 at boot)
+	//   bits 2-3 low: words to the transmit side (6 or 34 bits, 8c114f9a, DIT2/SRC [?]); all high when idle
+	//   bit 5 presence test: the board returns it inverted on PGDR bit 2 (probe 8c114d98, at boot 8c010178 ->
+	//         "AIEB1 exist" / "AIEB1 is not exist" on the console)
+	// Without the board both port G pins read 0 (probe result 2 = absent).
+	u8 m_aieb_latch = 0xff;
+	u64 m_aieb_sr = 0;
+	int m_aieb_bits = 0;
+	u32 m_aieb_gaw = 0;
+	bool aieb_present() { return m_config->read() & 0x20; }
+	void aieb_w(u8 data);
+	void aieb_flush(u8 sel);
+	u8 pgdr_r()
+	{
+		if (!aieb_present())
+			return 0x00;
+		// bit 3: DIR2 status data, always 0 (no digital input connected)
+		return BIT(m_aieb_latch, 5) ? 0x00 : 0x04;
+	}
 	// MASTER EFFECT type selector: an 8-position rotary switch on row 9 of the key matrix (codes 0x48-0x4F,
 	// ISOLATION ... SLICE), one contact always closed. Set by the panel layout through panel_w (kind 4)
 	u8 m_effsel = 0;
@@ -472,6 +499,39 @@ template <int Slot>
 void rs7000_state::cs6_w(offs_t offset, u8 data)
 {
 	LOGMASKED(LOG_IO, "%08x: write %-9s %08x = %02x\n", m_maincpu->pc(), cs6_names[Slot], 0x18000000 + Slot * 0x40000 + offset, data);
+	if (Slot == 5 && aieb_present())
+		aieb_w(data);
+}
+
+// AIEB2 latch: collect the serially clocked bits and log every word when the chip selects change
+void rs7000_state::aieb_w(u8 data)
+{
+	u8 old = m_aieb_latch;
+	m_aieb_latch = data;
+	if ((old ^ data) & 0x0e)
+		aieb_flush(old);
+	if (!BIT(old, 0) && BIT(data, 0) && m_aieb_bits < 64)
+		m_aieb_sr |= u64(BIT(data, 4)) << m_aieb_bits++;
+	// the GAW words follow each other without a change of the selects: they are 25 bits long
+	if ((data & 0x0e) == 0x0a && m_aieb_bits == 25)
+	{
+		m_aieb_gaw = u32(m_aieb_sr);
+		aieb_flush(data);
+	}
+}
+
+// sel = latch value while the bits were clocked: bit 2 low = GAW, bits 2-3 low = transmit side (DIT2 / SRC words
+// of 6 or 34 bits, target [?]), bit 1 low = DIR2 status read (the bits collected are meaningless)
+void rs7000_state::aieb_flush(u8 sel)
+{
+	if (m_aieb_bits)
+	{
+		static const char *const target[8] = { "?0", "TX", "?2", "?3", "DIR", "GAW", "DIR", "?7" };
+		KLOG(LOG_AIEB, "%9.4f AIEB %-3s %2d bits %09llx\n", machine().time().as_double(), target[(sel >> 1) & 7],
+				m_aieb_bits, (unsigned long long)m_aieb_sr);
+	}
+	m_aieb_sr = 0;
+	m_aieb_bits = 0;
 }
 
 u8 rs7000_state::smc_data_r()
@@ -710,6 +770,12 @@ void rs7000_state::machine_start()
 	save_item(NAME(m_effsel));
 	m_effsel_out = m_effsel;
 	save_item(NAME(m_smctl));
+	// port G data (AIEB2 presence and DIR2 data)
+	space.install_read_handler(0x0400012c, 0x0400012c, emu::rw_delegate(*this, FUNC(rs7000_state::pgdr_r)));
+	save_item(NAME(m_aieb_latch));
+	save_item(NAME(m_aieb_sr));
+	save_item(NAME(m_aieb_bits));
+	save_item(NAME(m_aieb_gaw));
 	// port F data (encoders)
 	space.install_read_handler(0x0400012a, 0x0400012a, emu::rw_delegate(*this, FUNC(rs7000_state::pfdr_r)));
 	std::fill(std::begin(m_knob), std::end(m_knob), 0x80);
@@ -739,6 +805,13 @@ void rs7000_state::machine_start()
 void rs7000_state::machine_reset()
 {
 	address_space &space = m_maincpu->space(AS_PROGRAM);
+
+	// AIEB2 jacks: silent without the board (the firmware still routes AS tracks to MELO 4-6)
+	for (int i = 0; i < 8; i++)
+		m_swp30->set_output_gain(4 + 8 + i, aieb_present() ? 1.0f : 0.0f);
+	m_aieb_latch = 0xff;
+	m_aieb_sr = 0;
+	m_aieb_bits = 0;
 
 	// block A: flash 0x020000-0x1FFFFF -> SDRAM 0x0C010000 (runs at 0x8C010000)
 	for (u32 a = 0x020000; a < 0x200000; a += 4)
@@ -2136,6 +2209,20 @@ void rs7000_state::rs7000(machine_config &config)
 	m_swp30->set_addrmap(AS_DATA, &rs7000_state::swp30_wave_map);
 	m_swp30->add_route(0, "speaker", 1.0, 0);
 	m_swp30->add_route(1, "speaker", 1.0, 1);
+	// AIEB2 outputs: AS1-AS6 then DIGITAL/OPTICAL OUT L/R, only mapped by the OSD on request (a sound card with
+	// more channels). The firmware routes OUTPUT SEL through the SWP30 mixer with the table at 802dd9b6: AS1&2 =
+	// mixer output 9, which comes back as MEG m22/m23 and goes out on MELO 4; AS3&4 = MELO 5, AS5&6 = MELO 6,
+	// mono AS1-AS6 = one side of the pair. MELO 7 carries the stereo mix (checked in MAME: same signal as the DAC),
+	// taken for the digital out. MAME's swp30 scales MELO by 1<<26 and the DACs by 1<<21 (m30-m33 >> 4, 1<<17):
+	// MELO 7 comes out exactly 32 times lower than the DAC with the same signal, hence the gain 32 (the GAW
+	// level shift of the board, 0/6/12/18 dB from the 25-bit word, is not applied). Silenced in machine_reset
+	// when the board is not installed.
+	auto &aieb = SPEAKER(config, "aieb", 8);
+	for (int i = 0; i < 8; i++)
+	{
+		aieb.map_on_request_only(i);
+		m_swp30->add_route(4 + 8 + i, "aieb", 32.0, i);   // swp30 outputs 4-19 = MELO 0-7 L/R
+	}
 }
 
 void rs7000_state::swp30_wave_map(address_map &map)
@@ -2258,6 +2345,9 @@ static INPUT_PORTS_START( rs7000 )
 	PORT_CONFNAME(0x10, 0x10, "Virtual wave ROM without wave ROM dump")
 	PORT_CONFSETTING(0x00, DEF_STR(Off))
 	PORT_CONFSETTING(0x10, DEF_STR(On))
+	PORT_CONFNAME(0x20, 0x20, "AIEB2 I/O expansion board")
+	PORT_CONFSETTING(0x00, "Not installed")
+	PORT_CONFSETTING(0x20, "Installed")
 INPUT_PORTS_END
 
 // Flash images rebuilt from the OS 1.22 update file 0532OS_.PGM by scripts/pgm2mame.py
