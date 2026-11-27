@@ -67,6 +67,8 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   Scheda opzionale **AIEB2** emulata (opzione di configurazione, default installata): AS1-AS6 e DIGITAL OUT su un
   altoparlante `aieb` a 8 canali (EMULAZIONE.md passo 16). Service manual e datasheet in `YAMAHA_AIEB2_SM/` (non
   redistribuire; il file "what we learnded.txt" li' dentro contiene ipotesi non verificate, in parte sbagliate).
+  **Campionamento** (EMULAZIONE.md passo 17): ingresso A/D = microfono/ingresso audio del Mac via OSD, oppure
+  `RS7K_ADC_WAV=file.wav` (in loop) per le prove; registratore dell'SSI e rilettura per SAVE nel driver.
   ROM stili e d'onda vere: dump da una macchina col dumper della console seriale (sneak-thief, EMULAZIONE.md passo 14),
   convertiti da `scripts/dump2mame.py DUMPDIR`; il driver li usa se ci sono.
   `scripts/smartmedia.py crea|ls|estrai|controlla SCHEDA` gestisce la SmartMedia da 32 MB dell'emulatore

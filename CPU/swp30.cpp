@@ -1868,6 +1868,7 @@ void swp30_device::device_start()
 	save_item(STRUCT_MEMBER(m_mixer, route));
 	save_item(NAME(m_melo));
 	save_item(NAME(m_meli));
+	save_item(NAME(m_meli_ext));
 	save_item(NAME(m_adc));
 
 	save_item(STRUCT_MEMBER(*m_meg, m_program));
@@ -1973,6 +1974,7 @@ void swp30_device::device_reset()
 	m_revram_enable = 0;
 
 	std::fill(m_meli.begin(),  m_meli.end(),  0);
+	std::fill(m_meli_ext.begin(), m_meli_ext.end(), 0);
 	std::fill(m_melo.begin(),  m_melo.end(),  0);
 	std::fill(m_adc.begin(),   m_adc.end(),   0);
 }
@@ -2795,7 +2797,7 @@ void swp30_device::mixer_step(const std::array<s32, 0x40> &samples_per_chan)
 		else if(mix < 0x50)
 			input = m_meg->m_m[0x20 | (mix & 0xf)];
 		else
-			input = m_meli[mix & 0xf];
+			input = m_meli[mix & 0xf] + m_meli_ext[mix & 0xf];
 
 		if(input == 0)
 			continue;
@@ -4280,6 +4282,8 @@ void swp30_device::sample_step()
 	awm2_step(samples_per_chan);
 	adc_step();
 	mixer_step(samples_per_chan);
+	if(m_melo_hook)
+		m_melo_hook(m_melo, m_meli_ext);
 	m_meg->lfo_step();
 	m_meg->m_sample_counter ++;
 }

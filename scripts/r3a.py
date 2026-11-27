@@ -73,7 +73,7 @@ def parse(d):
 
 
 def samples(kit):
-    """Raggruppa i record per tasto: stereo = coppia (pan 0, pan 127)."""
+    """Raggruppa i record per tasto: stereo = coppia (pan basso = L, pan 127 = R)."""
     by = {}
     for r in kit['records']:
         by.setdefault(r['key'], []).append(r)
@@ -83,8 +83,9 @@ def samples(kit):
 def to_wav(recs, path):
     rate = rate_from_pitch(recs[0]['coarse'], recs[0]['fine'])
     if len(recs) == 2:
-        L = next(r for r in recs if r['pan'] == 0)
-        R = next(r for r in recs if r['pan'] == 127)
+        # pan 0/127 nei file della macchina, 1/127 nei campioni registrati dal firmware (in MAME)
+        L = min(recs, key=lambda r: r['pan'])
+        R = max(recs, key=lambda r: r['pan'])
         n = min(len(L['pcm']), len(R['pcm'])) // 2
         lp, rp = L['pcm'][:2 * n], R['pcm'][:2 * n]
         frames = bytearray(4 * n)                       # L R interlacciati, little-endian

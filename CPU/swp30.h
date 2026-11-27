@@ -43,6 +43,12 @@ public:
 
 	void map(address_map &map) ATTR_COLD;
 
+	// Per-sample hook for the board around the chip, called after each mixer step with the 16 MELO values (8
+	// stereo ports, same scale as MELI: 1.0 = 1<<26). It can fill meli_ext, added to the MELI inputs from the
+	// sound stream at the next sample: serial devices that loop MELO back to MELI, or sample-exact sources.
+	using melo_hook = std::function<void (const std::array<s32, 0x10> &melo, std::array<s32, 0x10> &meli_ext)>;
+	void set_melo_hook(melo_hook hook) { m_melo_hook = std::move(hook); }
+
 protected:
 	virtual void device_start() override ATTR_COLD;
 	virtual void device_reset() override ATTR_COLD;
@@ -356,6 +362,8 @@ private:
 
 	std::array<s32,  0x10> m_melo;
 	std::array<s32,  0x10> m_meli;
+	std::array<s32,  0x10> m_meli_ext;
+	melo_hook m_melo_hook;
 	std::array<s32,     4> m_adc;
 
 	meg_state *m_meg;

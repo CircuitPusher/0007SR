@@ -399,11 +399,92 @@ private:
 	// 0x206 = 0x100 start / 0 end, then 16-bit samples to the FIFO 0x61C (ch 1) / 0x61E (ch 2). Here every FIFO
 	// write goes straight into m_wave, two samples per word, low half first.
 	u32 m_wa_pos[2] = {};   // current 16-bit position of each channel
+
+	// Sampling recorder of the same chip (the SSI, IC057 SLA512TH: on the block diagram it sits between the SWP30B
+	// MEL ports, the DAC and the wave DRAM; the ADC only reaches the SWP30B on MELI0). Firmware 8c185c10/8c185d34
+	// (start), 8c185ea4 (status), 8c185f48 (stop):
+	//   0x204 bits 1-0 (shadow 0x8C5B93B0): 0 = channel A, 1 = channel B, 2 = both (stereo, B after A)
+	//   0x33C/0x33E start of A, 0x37C/0x37E start of B (16-bit units in the sample RAM, as the upload engine);
+	//     read back, the same registers give the current write position
+	//   0x35C/0x35E, 0x39C/0x39E length in 32-bit words (2 samples each)
+	//   0x206 bit 0 (shadow 0x8C5B93B2) = record, bit 1 = loop (circular pre-recording before the trigger,
+	//     8c173452: the firmware watches the position wrap); without it the channel stops at the end
+	//   0x3E0 / 0x3E2 / 0x3E4: input level, the firmware takes the absolute value (8c185ea4, meter 8c17398e).
+	// Input: MELO port 0 of the SWP30B (A = right slot of MAME's swp30, B = left, see ssi_sample). In sampling standby the firmware routes the ADC
+	// (MELI0/1) there and listens to MELI port 4 (MELI8/9 -> MEG m2e/m2f), so the chip passes the stream back
+	// on that port: done here too (input monitor).
+	// Read engine (wave_read_block 8c185770, and 8c0fd6xx for the DMAC used by SAVE): channel 1 address 0x2BC/0x2BE
+	// and length 0x2DC/0x2DE, channel 2 0x2FC/0x2FE and 0x31C/0x31E (16-bit units in the sample RAM and 32-bit
+	// words, as the recorder and the upload); 0x206 = 0x1000 go; data from the FIFOs 0x63C (channel 1) / 0x63E
+	// (channel 2), status 0x7FE bits 4 / 0 = FIFO empty (never here). 0x204 bits 13-12 = 00 for channel 1 alone
+	// (argument 0, used by SAVE on the sample RAM, so not "wave ROM" as reference/08-hardware.md 5.2 guessed),
+	// 10 for one channel (1, 2), 11 for both (3): the sample RAM is read in every case.
+	u32 m_rd_pos[2] = {};   // 16-bit position in the SWP30 wave space
+	u16 rd_next(int ch)
+	{
+		const u32 h = m_rd_pos[ch];
+		if (!machine().side_effects_disabled())
+			m_rd_pos[ch] = (h + 1) & 0x3ffffff;
+		const u32 w = wave_rd(h >> 1);
+		return (h & 1) ? w >> 16 : w & 0xffff;
+	}
+	void rd_start()
+	{
+		const u16 mode = m_asic2[0x204 >> 1];
+		const u32 base = 0x1000000 << 1;
+		for (int ch = 0; ch < 2; ch++)
+		{
+			const u16 *a = &m_asic2[(ch ? 0x2fc : 0x2bc) >> 1];
+			m_rd_pos[ch] = base + (((u32(a[0]) << 16) | a[1]) & 0x1ffffff);
+		}
+		KLOG(LOG_WAVE, "%9.4f read (mode %04x): %07x (%x words) / %07x (%x words)\n", machine().time().as_double(), mode,
+				m_rd_pos[0], (u32(m_asic2[0x2dc >> 1]) << 16) | m_asic2[0x2de >> 1], m_rd_pos[1], (u32(m_asic2[0x31c >> 1]) << 16) | m_asic2[0x31e >> 1]);
+	}
+
+	struct rec_t { u32 start = 0, pos = 0, end = 0; bool on = false; };
+	rec_t m_rec[2];
+	u16 m_rec_ctl = 0;
+	s16 m_rec_peak[3] = {};
+	// A/D test input (environment variable RS7K_ADC_WAV = a WAV file, PCM 16/24 bit, mono or stereo, any rate,
+	// played in a loop into MELI0/1, added to the OSD audio input)
+	std::vector<s16> m_wavin;   // interleaved L/R at 44.1 kHz
+	u32 m_wavin_pos = 0;
+	void wavin_load(const char *path);
+	void ssi_sample(const std::array<s32, 0x10> &melo, std::array<s32, 0x10> &meli_ext);
+	void rec_start()
+	{
+		const int mode = m_asic2[0x204 >> 1] & 3;
+		for (int ch = 0; ch < 2; ch++)
+		{
+			rec_t &r = m_rec[ch];
+			r.on = (mode == 2) || (mode == ch);
+			const u16 *a = &m_asic2[(ch ? 0x37c : 0x33c) >> 1], *n = &m_asic2[(ch ? 0x39c : 0x35c) >> 1];
+			r.start = r.pos = ((u32(a[0]) << 16) | a[1]) & 0x1ffffff;
+			r.end = r.pos + 2 * (((u32(n[0]) << 16) | n[1]) & 0x1ffffff);
+			if (r.on)
+				KLOG(LOG_WAVE, "%9.4f rec %c: from %07x to %07x%s\n", machine().time().as_double(), 'A' + ch, r.pos, r.end,
+						(m_rec_ctl & 2) ? " (loop)" : "");
+		}
+	}
 	u16 asic2_r(offs_t offset)
 	{
 		offset &= 0x3ff;
-		if (offset == 0x33c >> 1 || offset == 0x33e >> 1) return 0xffff;
-		if (offset == 0x7fe >> 1) return 0x1100;
+		switch (offset)
+		{
+		case 0x33c >> 1: case 0x37c >> 1: return m_rec[offset == 0x37c >> 1].pos >> 16;
+		case 0x33e >> 1: case 0x37e >> 1: return m_rec[offset == 0x37e >> 1].pos & 0xffff;
+		case 0x3e0 >> 1: case 0x3e2 >> 1: case 0x3e4 >> 1:
+		{
+			const int i = (offset - (0x3e0 >> 1));
+			const s16 v = m_rec_peak[i];
+			if (!machine().side_effects_disabled())
+				m_rec_peak[i] = 0;
+			return v;
+		}
+		case 0x63c >> 1: return rd_next(0);
+		case 0x63e >> 1: return rd_next(1);
+		case 0x7fe >> 1: return 0x1100;
+		}
 		return m_asic2[offset];
 	}
 	void asic2_w(offs_t offset, u16 data)
@@ -412,6 +493,29 @@ private:
 		m_asic2[offset] = data;
 		switch (offset)
 		{
+		case 0x206 >> 1:
+		{
+			const u16 old = m_rec_ctl;
+			m_rec_ctl = data & 3;
+			if (data & 0x1000)
+				rd_start();
+			if ((data & 1) && !(old & 1))
+				rec_start();
+			else if (!(data & 1) && (old & 1))
+			{
+				m_rec[0].on = m_rec[1].on = false;
+				KLOG(LOG_WAVE, "%9.4f rec stop at %07x / %07x\n", machine().time().as_double(), m_rec[0].pos, m_rec[1].pos);
+			}
+			break;
+		}
+		case 0x33c >> 1: case 0x33e >> 1: case 0x37c >> 1: case 0x37e >> 1:
+		{
+			const int ch = offset >= (0x37c >> 1);
+			const u16 *a = &m_asic2[(ch ? 0x37c : 0x33c) >> 1];
+			if (!m_rec[ch].on)
+				m_rec[ch].pos = ((u32(a[0]) << 16) | a[1]) & 0x1ffffff;
+			break;
+		}
 		case 0x23e >> 1: case 0x27e >> 1:
 		{
 			int ch = offset == 0x27e >> 1;
@@ -714,8 +818,121 @@ bool rs7000_state::wrom_load()
 	return true;
 }
 
+void rs7000_state::ssi_sample(const std::array<s32, 0x10> &melo, std::array<s32, 0x10> &meli_ext)
+{
+	// MELO port 0 -> recorder, levels, and back on MELI port 4 (MELI8/9). The chip's first channel (A, level
+	// 0x3E0, MELI8) is the second slot of the port in MAME's swp30 (its "right"): with the slots in order, the
+	// firmware's input monitor (MELI8 routed right, MELI9 left), the L/R meters and the playback of a recorded
+	// stereo sample all came out mirrored.
+	s16 in[2];
+	for (int i = 0; i < 2; i++)
+	{
+		in[i] = s16(std::clamp<s32>(melo[1 - i] >> 10, -0x8000, 0x7fff));   // 1.0 = 1 << 26
+		meli_ext[8 + i] = melo[1 - i];
+		rec_t &r = m_rec[i];
+		if (r.on)
+		{
+			wave_half_wr((0x1000000 << 1) + r.pos, u16(in[i]));
+			if (++r.pos >= r.end)
+			{
+				if (m_rec_ctl & 2)
+					r.pos = r.start;
+				else
+					r.on = false;
+			}
+		}
+	}
+	const s16 mono = s16((s32(in[0]) + in[1]) / 2);
+	const s16 v[3] = { in[0], in[1], mono };
+	for (int i = 0; i < 3; i++)
+		if (abs(v[i]) > abs(m_rec_peak[i]))
+			m_rec_peak[i] = v[i];
+
+	// A/D test input from a WAV file, into the ADC port (MELI0/1)
+	if (!m_wavin.empty())
+	{
+		meli_ext[0] = s32(m_wavin[m_wavin_pos]) << 10;
+		meli_ext[1] = s32(m_wavin[m_wavin_pos + 1]) << 10;
+		m_wavin_pos += 2;
+		if (m_wavin_pos >= m_wavin.size())
+			m_wavin_pos = 0;
+	}
+}
+
+void rs7000_state::wavin_load(const char *path)
+{
+	// minimal RIFF reader: PCM 16 or 24 bit, 1 or 2 channels; converted to 44.1 kHz stereo (linear interpolation)
+	FILE *f = fopen(path, "rb");
+	if (!f)
+	{
+		osd_printf_error("rs7000: RS7K_ADC_WAV: cannot open %s\n", path);
+		return;
+	}
+	std::vector<u8> d;
+	u8 buf[65536];
+	size_t n;
+	while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+		d.insert(d.end(), buf, buf + n);
+	fclose(f);
+	auto le16 = [&d](size_t o) { return u32(d[o] | (d[o + 1] << 8)); };
+	auto le32 = [&d](size_t o) { return u32(d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)); };
+	if (d.size() < 12 || memcmp(&d[0], "RIFF", 4) || memcmp(&d[8], "WAVE", 4))
+	{
+		osd_printf_error("rs7000: RS7K_ADC_WAV: %s is not a WAV file\n", path);
+		return;
+	}
+	u32 fmt = 0, chans = 0, rate = 0, bits = 0;
+	size_t data = 0, dlen = 0;
+	for (size_t o = 12; o + 8 <= d.size(); )
+	{
+		const u32 len = le32(o + 4);
+		if (!memcmp(&d[o], "fmt ", 4) && o + 24 <= d.size())
+		{
+			fmt = le16(o + 8); chans = le16(o + 10); rate = le32(o + 12); bits = le16(o + 22);
+		}
+		else if (!memcmp(&d[o], "data", 4))
+		{
+			data = o + 8;
+			dlen = std::min<size_t>(len, d.size() - data);
+		}
+		o += 8 + len + (len & 1);
+	}
+	if ((fmt != 1 && fmt != 0xfffe) || (chans != 1 && chans != 2) || (bits != 16 && bits != 24) || !rate || !data)
+	{
+		osd_printf_error("rs7000: RS7K_ADC_WAV: %s: only PCM 16/24 bit, mono or stereo\n", path);
+		return;
+	}
+	const u32 bps = bits / 8, frames = dlen / (bps * chans);
+	auto smp = [&](u32 fr, u32 c) -> s32 {
+		const size_t o = data + (size_t(fr) * chans + (chans == 2 ? c : 0)) * bps;
+		return bps == 2 ? s16(le16(o)) : s16(le16(o + 1));
+	};
+	const u64 out = u64(frames) * 44100 / rate;
+	m_wavin.resize(out * 2);
+	for (u64 i = 0; i < out; i++)
+	{
+		const double t = double(i) * rate / 44100;
+		const u32 f0 = std::min<u32>(u32(t), frames - 1), f1 = std::min<u32>(f0 + 1, frames - 1);
+		const double fr = t - f0;
+		for (u32 c = 0; c < 2; c++)
+			m_wavin[i * 2 + c] = s16(smp(f0, c) * (1 - fr) + smp(f1, c) * fr);
+	}
+	osd_printf_info("rs7000: A/D input from %s (%u Hz, %u bit, %u ch, %.2f s, looped)\n", path, rate, bits, chans, double(frames) / rate);
+}
+
 void rs7000_state::machine_start()
 {
+	m_swp30->set_melo_hook([this](const std::array<s32, 0x10> &melo, std::array<s32, 0x10> &meli_ext) { ssi_sample(melo, meli_ext); });
+	if (const char *w = getenv("RS7K_ADC_WAV"))
+		wavin_load(w);
+	save_item(NAME(m_rec_ctl));
+	save_item(NAME(m_rec_peak));
+	save_item(STRUCT_MEMBER(m_rec, start));
+	save_item(STRUCT_MEMBER(m_rec, pos));
+	save_item(STRUCT_MEMBER(m_rec, end));
+	save_item(STRUCT_MEMBER(m_rec, on));
+	save_item(NAME(m_wavin_pos));
+	save_item(NAME(m_rd_pos));
 	m_wave.resize(0x200);   // 512 pages of 64K words
 	// dumps of the mask ROMs (scripts/dump2mame.py): NO_DUMP entries are still loaded when the files exist.
 	// A missing file leaves undefined data in the region, so the files themselves are looked for.
@@ -2209,6 +2426,11 @@ void rs7000_state::rs7000(machine_config &config)
 	m_swp30->set_addrmap(AS_DATA, &rs7000_state::swp30_wave_map);
 	m_swp30->add_route(0, "speaker", 1.0, 0);
 	m_swp30->add_route(1, "speaker", 1.0, 1);
+	// A/D input (PCM1800, IC084): the only device on MELI0 of the SWP30B (block diagram). The OSD maps it to an
+	// audio input of the host; RS7K_ADC_WAV adds a WAV file (ssi_sample).
+	auto &adin = MICROPHONE(config, "adin", 2).front();
+	adin.add_route(0, m_swp30, 1.0, 0);
+	adin.add_route(1, m_swp30, 1.0, 1);
 	// AIEB2 outputs: AS1-AS6 then DIGITAL/OPTICAL OUT L/R, only mapped by the OSD on request (a sound card with
 	// more channels). The firmware routes OUTPUT SEL through the SWP30 mixer with the table at 802dd9b6: AS1&2 =
 	// mixer output 9, which comes back as MEG m22/m23 and goes out on MELO 4; AS3&4 = MELO 5, AS5&6 = MELO 6,

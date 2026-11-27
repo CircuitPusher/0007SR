@@ -203,8 +203,8 @@ tecnici in SPEC 5d.
      Verificato su IAC: nessun errore, START/STOP presi, la frase U001 di 01BIGBT4 (traccia 16) esce a tempo con
      note e velocity del file (tick 963/2880/7690/13436 a 112 BPM = 1,075/3,214/8,58/15,00 s, misurati
      1,088/3,216/8,586/14,997). Il cambio di frase durante il play (8c0ea5e4) e i modi Song/Chain non sono toccati.
-   - **Limiti**: memoria d'onda (motore "A" 0xB40406xx) da conservare per salvare i campioni e, piu' avanti, per
-     il suono.
+   - **Limiti**: (risolto ai passi 12 e 17: la memoria d'onda e' conservata e riletta, i campioni salvati sono
+     quelli veri.)
    - Prove automatiche: `scripts/rs7k_seq.lua` (tasti, encoder, schermate, campionamento del PC) con
      `-autoboot_script`. Sulla pagina LOAD i tasti F sono in ordine inverso rispetto al SAVE (OK a destra, F4).
 
@@ -224,8 +224,8 @@ tecnici in SPEC 5d.
      correlazione tra campioni vicini 0,92-0,99, nessun clipping), con pause dove le tracce usano voci preset (ROM
      d'onda IC065/IC068 mancante: restano mute). Velocita' senza finestra ~540% (prima ~850%).
    - Traccia dei key-on con `LOG_WAVE` in `KLOG_MASK` (slot, indirizzo, start, loop, pitch) e degli upload "A".
-   - Da fare: rilettura dei campioni per il salvataggio (DMAC da 0x63C), voci preset (una ROM d'onda virtuale da
-     `vrom/` richiederebbe le tabelle delle forme d'onda del firmware), controllo di volumi ed effetti.
+   - Da fare: voci preset (una ROM d'onda virtuale da `vrom/` richiederebbe le tabelle delle forme d'onda del
+     firmware), controllo di volumi ed effetti. (Rilettura per il salvataggio: fatta al passo 17.)
 
 13. **Voci preset dalla ROM virtuale `vrom/`** (2026-11-26): i kit di batteria preset suonano con i campioni di vrom.
    - **Tabelle del firmware** (la ROM d'onda serve solo per i campioni: tutti i parametri sono nella flash):
@@ -326,6 +326,48 @@ tecnici in SPEC 5d.
    Mancano [?]: il livello della GAW (0/+6/+12/+18 dB, probabilmente i campi da 0x29: UTILITY "AS1&2 OUT LEVEL" e
    "STEREO OUT LEVEL") non e' applicato; DIGITAL/OPTICAL IN e' sempre muto (stato del DIR2 letto come 0); i test 16-17
    del Test Program (anello DIT->DIR) non sono emulati.
+
+17. **Campionamento** (2026-11-27): SAMPLING (tasto STANDBY/START/STOP) registra dall'ingresso A/D, i campioni
+   suonano e si salvano sulla SmartMedia. Fonti: block diagram del service manual (p.15: l'ADC PCM1800 entra solo
+   in **MELI0** dello SWP30B; l'**SSI** IC057 SLA512TH, finestra `0x14040000`, sta tra SWP30B, DAC e DRAM d'onda),
+   firmware 8c185c10/8c185d34 (avvio), 8c185ea4 (stato), 8c185f48 (stop), 8c173452/8c17359c/8c17398e (pagina).
+   - **Registratore dell'SSI**: 0x204 bit 1-0 = 0 canale A, 1 canale B, 2 entrambi (stereo, B subito dopo A);
+     inizio 0x33C/0x33E (A) e 0x37C/0x37E (B) in unita' da 16 bit nella RAM campioni (come l'upload: parola SWP30
+     0x1000000 + meta'), lunghezza 0x35C/0x35E e 0x39C/0x39E in parole da 32 bit; 0x206 bit 0 = registra, bit 1 =
+     circolare (pre-registrazione prima del trigger: il firmware guarda la posizione che torna indietro); senza
+     bit 1 il canale si ferma alla fine. Riletti, 0x33C/0x37C danno la **posizione corrente** (prima il driver
+     rispondeva sempre 0xFFFF). 0x3E0/0x3E2/0x3E4 = livelli d'ingresso, il firmware ne prende il valore assoluto:
+     qui picco con segno dall'ultima lettura (3E4 = media L/R, non usato dalla pagina). La scala che fa scattare
+     il trigger e' `picco a 16 bit >> 8` (livello 64 = -6 dB: con 16000 non scattava, con 30000 si').
+   - **Ingresso del registratore = MELO port 0** dello SWP30B, rimandato su **MELI port 4** (MELI8/9): in attesa il
+     firmware instrada MELI0/1 -> MELO0 e ascolta MELI8/9 -> MEG m2e/m2f (monitor). Il primo canale dell'SSI (A,
+     0x3E0, MELI8) e' lo slot "destro" del port nello swp30 di MAME: con gli slot in ordine il monitor, i meter L/R
+     e il campione stereo riprodotto uscivano tutti a specchio.
+   - **Motore di lettura** (8c185770, e 8c0fd6xx col DMAC usato da SAVE): canale 1 0x2BC/0x2BE + 0x2DC/0x2DE,
+     canale 2 0x2FC/0x2FE + 0x31C/0x31E, avvio 0x206 = 0x1000, dati dalle FIFO 0x63C/0x63E. I bit 13-12 di 0x204
+     (00 / 10 / 11 = canale 1 / uno / entrambi) **non** scelgono ROM o RAM come ipotizza `reference/08-hardware.md`
+     5.2: SAVE usa 00 sulla RAM campioni.
+   - **Calibrazione** 8c172ee4: suona l'onda 0 della ROM (tabelle 0x803156F4/0x803272E0), registra il canale A, lo
+     rilegge col motore B e se e' tutto zero imposta `0x8C5B6870` = 1, che scambia i canali in tutta la pagina.
+     Nelle prove resta 0.
+   - **SWP30** (`CPU/swp30.*`): aggancio per campione `set_melo_hook` (MELO dopo il mixer, piu' `meli_ext` sommato
+     agli ingressi MELI) usato dal driver per l'SSI e per l'ingresso di prova.
+   - **Ingresso A/D**: dispositivo `MICROPHONE` di MAME ("adin", 2 canali) su MELI0/1, collegato dall'OSD a un
+     ingresso audio del Mac (CoreAudio lo supporta; scelta nel menu Audio di MAME, non provato dal vivo). Per le
+     prove `RS7K_ADC_WAV=file.wav` (PCM 16/24 bit, mono o stereo, qualsiasi frequenza, in loop dall'avvio) si somma
+     all'ingresso. Il guadagno MIC/LINE e REC VOLUME sono analogici: non emulati.
+   - **Verificato** (stile BRK TRANCE, pagina Sampling Setup KIT / 44.1K / A/D INPUT / STEREO, trigger LEVEL 64):
+     meter in attesa, "Waiting For Trigger" -> "RECORDING" quando il tono supera la soglia, forma d'onda disegnata
+     dal firmware (raffiche da 0,5 s); con un tono a 440 Hz solo a sinistra: monitor in attesa a sinistra, il
+     campione (tasto C3 = tasto 6 in KEY-BRD) suona a sinistra (`-wavwrite`); SAVE PATT scrive `BRK_TRAN.R3P` con
+     un kit nuovo (tasto 60, stereo, 136116 frame = 3,1 s): il record con pan 1 contiene il tono (ampiezza 29999 su
+     30000), l'altro e' muto. `r3a.py` ora accetta i pan 1/127 dei campioni nuovi.
+   - Prova: `RS7K_ADC_WAV=tono.wav RS7K_SEQ="18:STANDBY,21:F4,24:STANDBY,27:STANDBY,29:SAVE,31:F1,33:F1,90:exit"`
+     con `scripts/rs7k_seq.lua` (azioni nuove `mix` = rotte del mixer e registri dell'SSI, `m<hex>` = memoria).
+     Salvare con uno stile che ha gia' 4 MB di campioni richiede circa un minuto emulato.
+   - Mancano [?]: DIGITAL/OPTICAL IN della AIEB2 (sorgente di campionamento con la scheda) e RESAMPLING non provati
+     (il percorso nel mixer dovrebbe essere lo stesso: MELO port 0); i tipi KIT+NOTE e SLICE+SEQ e il Sample Edit
+     non provati; tempi del trigger e scala esatta dei livelli non confrontati con una macchina.
 
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
