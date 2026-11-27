@@ -8,11 +8,11 @@
       IC004  HD6417709F80B  SH7709 (SH-3) at 80 MHz, big-endian (Pphi = 20 MHz)
       IC037  MBM29F160      flash "PROGRAM 1": kernel (0x00000-0x1FFFF, never in an OS update) + OS block A
       IC079  MBM29F160      flash "PROGRAM 2": OS block B (run in place)
-      IC093  MBM29F160      style ROM (preset phrases), not dumped
+      IC093  MBM29F160      style ROM (preset phrases); used when a dump is present (scripts/dump2mame.py)
       IC023  HY57V653220B   8 MB SDRAM
       IC034  M5M51008       128 KB battery-backed SRAM
       IC054  SED1335F0B     LCD controller, 240x64 panel
-      IC059  SWP30B         AWM2 tone generator + effects (wave ROMs IC065/IC068, not dumped)
+      IC059  SWP30B         AWM2 tone generator + effects (wave ROMs IC065/IC068: dump used if present)
       IC051  SPC7214F0B     SCSI controller
 
     Chip selects (physical addresses; the firmware uses P2 0xA... / 0xB... for I/O, P1 0x8... for memory):
@@ -23,8 +23,10 @@
       /CS6  0x18000000  8 x 256 KB: SRAM, aux latch, SmartMedia data/ctrl, SW-IN, AIEB, -, -
     (slot assignment from github.com/JaredCabot/yamaha-rs7000, reference/08-hardware.md, CC BY 4.0)
 
-    Status: skeleton. No kernel (the OS calls a uITRON 3.0 kernel via trapa #31, to be emulated),
-    sound from MAME's swp30 (wave ROMs missing: only samples loaded from the SmartMedia sound). Unknown accesses are logged (run with -log, see error.log).
+    Status: the OS runs on an own uITRON 3.0 kernel (trapa #31) in this driver. Sound from MAME's swp30.
+    Style ROM and wave ROMs are not in any OS update: dumps made on a real unit with the serial console dumper
+    (github.com/sneak-thief/Motif-RS7000_ROM_dumper) are converted by scripts/dump2mame.py; without them the
+    preset phrases can be skipped (CONFIG) and the preset drum kits use the virtual wave ROM vrom.bin.
 */
 
 #include "emu.h"
@@ -314,11 +316,19 @@ private:
 	u32 m_wv_adr = 0, m_wv_size = 0, m_wv_val = 0;
 	u16 m_wv_cmd = 0;
 	// sparse wave memory: 32M words of 32 bits (25-bit word address, as the SWP30 sees it), 64K-word pages.
-	// The mask ROMs are not dumped (read 0); samples loaded from the SmartMedia land here through engine "A".
+	// Without dumps the mask ROM area reads 0; samples loaded from the SmartMedia land here through engine "A".
 	std::vector<std::unique_ptr<u32[]>> m_wave;
+	// dumped wave ROMs (rs7000_ic068.bin = bits 31-16, rs7000_ic065.bin = bits 15-0, 16-bit little-endian files),
+	// SWP30 words 0-0x3FFFFF; empty when the files are missing
+	static constexpr u32 WROM_WORDS = 0x400000;
+	std::vector<u32> m_wrom_data;
+	const u32 *m_wrom = nullptr;
+	bool wrom_load();
+	bool m_style_rom = false;   // rs7000_ic093.bin found (otherwise flash 0x400000-0x5FFFFF reads erased)
 	u32 wave_rd(u32 a)
 	{
 		a &= 0x1ffffff;
+		if (m_wrom && a < WROM_WORDS) return m_wrom[a];
 		if (a < m_vpcm.size()) return m_vpcm[a];
 		auto &p = m_wave[a >> 16];
 		return p ? p[a & 0xffff] : 0;
@@ -622,10 +632,50 @@ bool rs7000_state::vrom_remap(address_space &sp, int ch)
 	return true;
 }
 
+// The two halves are read from the files themselves rather than from the "swp30" region, so the word layout
+// does not depend on how the ROM loader arranges a 32-bit big-endian region.
+bool rs7000_state::wrom_load()
+{
+	std::vector<u8> h(WROM_WORDS * 2), l(WROM_WORDS * 2);
+	for (auto [name, buf] : { std::pair<const char *, u8 *>("rs7000/rs7000_ic068.bin", h.data()), { "rs7000/rs7000_ic065.bin", l.data() } })
+	{
+		emu_file f(machine().options().media_path(), OPEN_FLAG_READ);
+		if (f.open(name))
+			return false;
+		if (f.read(buf, WROM_WORDS * 2) != WROM_WORDS * 2)
+		{
+			osd_printf_info("rs7000: %s is shorter than 8 MB, wave ROMs not used\n", name);
+			return false;
+		}
+	}
+	m_wrom_data.resize(WROM_WORDS);
+	for (u32 i = 0; i < WROM_WORDS; i++)
+		m_wrom_data[i] = u32(h[2 * i + 1]) << 24 | u32(h[2 * i]) << 16 | u32(l[2 * i + 1]) << 8 | l[2 * i];
+	return true;
+}
+
 void rs7000_state::machine_start()
 {
 	m_wave.resize(0x200);   // 512 pages of 64K words
-	vrom_load();
+	// dumps of the mask ROMs (scripts/dump2mame.py): NO_DUMP entries are still loaded when the files exist.
+	// A missing file leaves undefined data in the region, so the files themselves are looked for.
+	{
+		auto found = [this](const char *name) {
+			emu_file f(machine().options().media_path(), OPEN_FLAG_READ);
+			return !f.open(std::string("rs7000/") + name);
+		};
+		m_style_rom = found("rs7000_ic093.bin");
+		if (!m_style_rom)
+			std::fill_n(memregion("flash")->base() + 0x400000, 0x200000, 0xff);   // erased flash
+	}
+	if (wrom_load())
+		m_wrom = m_wrom_data.data();
+	if (m_wrom)
+		osd_printf_info("rs7000: wave ROMs IC065/IC068 loaded, virtual wave ROM not used\n");
+	else
+		vrom_load();
+	if (m_style_rom)
+		osd_printf_info("rs7000: style ROM IC093 loaded, preset phrases played from it\n");
 	// key-on: redirect the voices that point into the missing wave ROM to the virtual ROM (vrom_remap), and trace
 	m_maincpu->space(AS_PROGRAM).install_write_tap(0x14000418, 0x1400041f, "keyon", [this](offs_t, u64 &, u64 mmask) {
 		if (!(mmask & 0xffff0000)) return;   // 0x1400041C (ctrl 0x10, key on), big-endian lanes
@@ -702,7 +752,7 @@ void rs7000_state::machine_reset()
 	// With the option "Preset phrases: empty tracks" the track start (8c0ea2d4) treats every track without a user
 	// phrase as empty: the test "high byte == 0xFE" (mov.w #0xFE,r0 / extu.b r4,r1 / cmp/eq / bt/s) becomes
 	// "high byte != 0xF8" (mov #-8,r0 / exts.b r4,r1 / cmp/eq / bf/s). Only the code copied in RAM is changed.
-	if ((m_config->read() & 0x08) && space.read_word(0x0c0ea304) == 0x9067 && space.read_word(0x0c0ea30c) == 0x614c
+	if (!m_style_rom && (m_config->read() & 0x08) && space.read_word(0x0c0ea304) == 0x9067 && space.read_word(0x0c0ea30c) == 0x614c
 			&& space.read_word(0x0c0ea30e) == 0x3100 && space.read_word(0x0c0ea310) == 0x8d1f)
 	{
 		space.write_word(0x0c0ea304, 0xe0f8);   // mov #-8,r0
@@ -2202,10 +2252,10 @@ static INPUT_PORTS_START( rs7000 )
 	PORT_CONFNAME(0x04, 0x00, "SmartMedia write protect")
 	PORT_CONFSETTING(0x00, DEF_STR(Off))
 	PORT_CONFSETTING(0x04, DEF_STR(On))
-	PORT_CONFNAME(0x08, 0x08, "Preset phrases (style ROM not dumped)")
+	PORT_CONFNAME(0x08, 0x08, "Preset phrases without style ROM")
 	PORT_CONFSETTING(0x00, "Played from the ROM")
 	PORT_CONFSETTING(0x08, "Empty tracks")
-	PORT_CONFNAME(0x10, 0x10, "Virtual wave ROM (roms/rs7000/vrom.bin)")
+	PORT_CONFNAME(0x10, 0x10, "Virtual wave ROM without wave ROM dump")
 	PORT_CONFSETTING(0x00, DEF_STR(Off))
 	PORT_CONFSETTING(0x10, DEF_STR(On))
 INPUT_PORTS_END
@@ -2219,9 +2269,10 @@ ROM_START( rs7000 )
 	ROM_LOAD16_WORD_SWAP( "rs7000_os122_ic079.bin", 0x200000, 0x200000, CRC(a347c07e) SHA1(f372a28366851244f89e2f27563c526ebe6a801b) )
 	ROM_LOAD16_WORD_SWAP( "rs7000_ic093.bin",       0x400000, 0x200000, NO_DUMP )   // style ROM
 
+	// wave ROMs: SWP30 words 0-0x3FFFFF, IC068 = bits 31-16, IC065 = bits 15-0 (16-bit little-endian files)
 	ROM_REGION32_BE( 0x2000000, "swp30", ROMREGION_ERASE00 )
-	ROM_LOAD32_WORD_SWAP( "rs7000_ic065.bin", 0, 0x800000, NO_DUMP )   // wave ROM L
-	ROM_LOAD32_WORD_SWAP( "rs7000_ic068.bin", 2, 0x800000, NO_DUMP )   // wave ROM H
+	ROM_LOAD32_WORD_SWAP( "rs7000_ic068.bin", 0, 0x800000, NO_DUMP )   // wave ROM H
+	ROM_LOAD32_WORD_SWAP( "rs7000_ic065.bin", 2, 0x800000, NO_DUMP )   // wave ROM L
 ROM_END
 
 } // anonymous namespace
