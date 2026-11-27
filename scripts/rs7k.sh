@@ -9,6 +9,7 @@
 #   rs7k.sh estrai CARTELLA          copia i file della scheda in CARTELLA (es. i salvataggi fatti nell'emulatore)
 #   rs7k.sh midi [FILE...]           come l'avvio, con MIDI OUT A su "IAC Driver Bus 1" e MIDI IN da "IAC Driver Bus 2"
 #   rs7k.sh usata [FILE...]          come l'avvio, con la vista "Usata" (macchina vissuta: vetro rotto, adesivi)
+#   rs7k.sh console [FILE...]        come l'avvio, con questo terminale come console seriale (SCI0, CN23): "?" = aiuto
 #   rs7k.sh aiuto                    questo testo
 #
 # I file vanno nella root della scheda con nomi 8.3 (es. 01BIGBT4.R2A). Per uno stile .R2A/.R2P viene copiato anche
@@ -26,7 +27,7 @@ MAME=$ROOT/MAME
 CARD=${RS7K_CARD:-$MAME/nvram/rs7000/smartmedia}   # RS7K_CARD: altra immagine (prove)
 SM=$ROOT/scripts/smartmedia.py
 
-uso() { sed -n '2,20p' $SELF | sed 's/^# \{0,1\}//'; }
+uso() { sed -n '2,21p' $SELF | sed 's/^# \{0,1\}//'; }
 
 mame_aperto() { pgrep -qx rs7k }
 
@@ -92,6 +93,17 @@ case $1 in
 		shift
 		(( $# )) && scrivi_scheda vecchi "$@"
 		avvia -midiout1 "IAC Driver Bus 1" -midiin "IAC Driver Bus 2"
+		;;
+	console)
+		# MAME col bitbanger si collega (client) a un server TCP: lo fa nc, che resta in primo piano. Porta 4321
+		# (RS7K_CONSOLE_PORT): la 7000 su macOS e' del ricevitore AirPlay. Invio = LF, il driver lo passa come CR.
+		shift
+		(( $# )) && scrivi_scheda vecchi "$@"
+		PORT=${RS7K_CONSOLE_PORT:-4321}
+		echo "console seriale su 127.0.0.1:$PORT (chiudere MAME per uscire; la console non fa l'eco dei tasti)"
+		( sleep 1; cd $MAME; ./rs7k rs7000 -rompath roms -view ${RS7K_VIEW:-Panel} -bitb socket.127.0.0.1:$PORT ${=RS7K_OPTS} >/dev/null 2>&1 ) &
+		nc -l 127.0.0.1 $PORT
+		wait
 		;;
 	usata)
 		shift

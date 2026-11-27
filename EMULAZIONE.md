@@ -58,8 +58,21 @@ tecnici in SPEC 5d.
    Codici aggiunti: -104 `tget_blk` (p_blk, pool, dimensione, timeout), -141 `pget_blk`, -143 `rel_blk`,
    -171 `twai_sem`, -57/-61/-63 `cre_mbx`/`rcv_msg`/`snd_msg`, -47 `clr_flg`, -21 `exd_tsk`, -25 `ter_tsk` (dalla
    numerazione e dagli argomenti). Non ancora visti in uso: -107, -110, -13 e quelli del Test Program.
-5. **Fatto con il passo 4** per la trasmissione (SCI0 -> stdout, righe `console:`); manca la ricezione per poter
-   usare i comandi della console. Era: catturare la stampa (`8c016024` o SCI0 38400) su log. **Obiettivo della prima versione: prime righe
+5. **Fatto con il passo 4** per la trasmissione (SCI0 -> stdout, righe `console:`). **Ricezione fatta**
+   (2026-11-27): il firmware registra ERI `4e0` -> `8c016398` e RXI `500` -> `8c016400`; RXI legge RDR, azzera RDRF
+   e mette il byte in un anello da 16 (`8c500254`, indici `8c1b20e0`/`8c1b20e4`); la lettura (`8c016292`) dorme con
+   `get_tid` + `slp_tsk` e RXI la sveglia con `wup_tsk`. Il task della console e' DEBG (ID 32, priorita' 1).
+   Nel driver: RDR, RDRF, RXI ed ERI sorgenti virtuali; un timer a 3840 Hz (38400 baud, 10 bit) passa un carattere
+   alla volta, e solo con RDR libero (le sorgenti virtuali sono servite all'uscita dal kernel, almeno ogni 1 ms,
+   piu' tardi che sul chip: senza attesa il secondo carattere finiva in overrun). Invio dell'host (LF) -> CR.
+   Sorgenti: **bitbanger** di MAME (`-bitb socket.127.0.0.1:PORTA`, MAME e' il client: serve prima un server, es.
+   `nc -l 127.0.0.1 4321`; anche l'uscita va sul socket) e **`RS7K_CONSOLE="cmd\ncmd"`** (scritto dopo il primo
+   `CNS >`, per le prove). `scripts/rs7k.sh console` fa tutto (terminale = console). Attenzione: la porta 7000 su
+   macOS e' del ricevitore AirPlay. Provati: `?` (aiuto), `db` (chiede `Address ? : 0x`, poi stampa la memoria: a
+   8c010040 il codice d'avvio), `t` e `c`. La console non fa l'eco dei tasti. `t` stampa solo l'intestazione e `c`
+   valori senza senso: leggono le tabelle del kernel originale, che il nostro kernel sostitutivo non riempie
+   (nessun servizio sconosciuto chiamato). Utile per provare il dumper di sneak-thief (passo 14) sull'emulatore,
+   con un ponte socket <-> pty (non fatto). Era: catturare la stampa (`8c016024` o SCI0 38400) su log. **Obiettivo della prima versione: prime righe
    sulla console e sequenza di creazione dei task nel log dei `trapa`.**
 6. Mappa indirizzi: da SPEC 5d e repo yamaha-rs7000; schema del service manual (immagini) quando qualcosa non torna.
 7. Poi: timer/interrupt (TMU, SCIF con interrupt da collegare all'INTC), LCD SED1335, pannello (porte, 74LV164,

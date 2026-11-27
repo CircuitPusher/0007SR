@@ -62,7 +62,8 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   Vista "Usata" (macchina vissuta: usura, vetro dell'LCD rotto, adesivi punk/acid tekno originali): grafica da
   `scripts/make_usata.py` (PNG in `mame_driver/artwork/rs7000/usata_*.png`, poi `make_layout.py`), avvio `rs7k.sh usata`.
   Da qualsiasi cartella: `scripts/rs7k.sh [FILE...]` avvia (vista Panel) dopo aver messo i file sulla SmartMedia;
-  `rs7k.sh carica|nuova|ls|estrai|midi|aiuto` (usa smartmedia.py, solo a MAME chiuso, copia in smartmedia.bak).
+  `rs7k.sh carica|nuova|ls|estrai|midi|console|aiuto` (`console`: il terminale diventa la console seriale SCI0,
+  via `-bitb socket` e `nc -l`; per le prove `RS7K_CONSOLE="cmd\ncmd"`) (usa smartmedia.py, solo a MAME chiuso, copia in smartmedia.bak).
   Il driver `ympsr2000.cpp` (SH7709 + SED1335 + SWP30) e' il modello per il nostro driver RS7000.
   Scheda opzionale **AIEB2** emulata (opzione di configurazione, default installata): AS1-AS6 e DIGITAL OUT su un
   altoparlante `aieb` a 8 canali (EMULAZIONE.md passo 16). Service manual e datasheet in `YAMAHA_AIEB2_SM/` (non

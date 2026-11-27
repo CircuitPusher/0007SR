@@ -32,6 +32,7 @@
 #include "emu.h"
 
 #include "bus/midi/midi.h"
+#include "imagedev/bitbngr.h"
 #include "cpu/sh/sh4.h"
 #include "machine/nandflash.h"
 #include "machine/nvram.h"
@@ -82,6 +83,7 @@ public:
 		, m_mdout(*this, "mdout%c", 'a')
 		, m_smc(*this, "smartmedia")
 		, m_swp30(*this, "swp30")
+		, m_console(*this, "console")
 		, m_rows(*this, "ROW%u", 0U)
 		, m_config(*this, "CONFIG")
 		, m_panel(*this, "PANEL")
@@ -100,6 +102,7 @@ private:
 	required_device_array<midi_port_device, 2> m_mdout;
 	required_device<nand_device> m_smc;
 	required_device<swp30_device> m_swp30;
+	required_device<bitbanger_device> m_console;   // SCI0 console on the host: -bitb socket.127.0.0.1:PORT
 
 	// SmartMedia slot (firmware 8c122a38-8c130b90, task SMD): data port 0xB8080000, write-only control latch
 	// 0xB80C0000 (bit 0 card selected, bit 2 ALE, bit 3 CLE, bit 5 card power; bit 4 cleared before power-up),
@@ -548,9 +551,15 @@ private:
 	// SCI channel 0: the serial debug console (38400 8N1). Transmit only; lines are printed on stdout.
 	u8 m_sci_smr = 0, m_sci_brr = 0, m_sci_scr = 0, m_sci_tdr = 0, m_sci_ssr = 0x84, m_sci_scmr = 0;
 	std::string m_cons_line;
+	u8 m_sci_rdr = 0;
+	std::deque<u8> m_cons_rx;         // characters waiting for the receiver (bitbanger, RS7K_CONSOLE)
+	std::string m_cons_script;        // RS7K_CONSOLE: typed once the first "CNS >" prompt appears
+	bool m_cons_prompt = false;
+	emu_timer *m_cons_timer = nullptr;
 	u8 sci_r(offs_t offset);
 	void sci_w(offs_t offset, u8 data);
 	void console_out(u8 c);
+	TIMER_CALLBACK_MEMBER(console_rx_tick);
 	bool virtual_int(u32 &intevt, u32 target_sr);
 
 	// /CS5 and /CS6 slots that are not emulated yet: log every access
@@ -1007,6 +1016,16 @@ void rs7000_state::machine_start()
 			emu::rw_delegate(*this, FUNC(rs7000_state::sci_r)), emu::rw_delegate(*this, FUNC(rs7000_state::sci_w)));
 
 	m_scsi_timer = timer_alloc(FUNC(rs7000_state::scsi_seltimeout), this);
+	m_cons_timer = timer_alloc(FUNC(rs7000_state::console_rx_tick), this);
+	// RS7K_CONSOLE: console commands typed after the first prompt ("\n" or a real newline = Enter), for tests
+	if (const char *c = getenv("RS7K_CONSOLE"))
+	{
+		for (const char *q = c; *q; q++)
+			if (q[0] == '\\' && q[1] == 'n') { m_cons_script += '\n'; q++; }
+			else m_cons_script += *q;
+		if (!m_cons_script.empty() && m_cons_script.back() != '\n')
+			m_cons_script += '\n';
+	}
 	m_rx_timer = timer_alloc(FUNC(rs7000_state::midi_rx_tick), this);
 	for (int i = 0; i < 2; i++)
 		m_mtx[i].timer = timer_alloc(FUNC(rs7000_state::midi_tx_tick), this);
@@ -1095,6 +1114,10 @@ void rs7000_state::machine_reset()
 	m_svc_count = 0;
 	m_sci_ssr = 0x84;
 	m_sci_scr = 0;
+	m_sci_rdr = 0;
+	m_cons_rx.clear();
+	m_cons_prompt = false;
+	m_cons_timer->adjust(attotime::from_hz(3840), 0, attotime::from_hz(3840));   // 38400 baud, 10 bits per character
 	m_cons_line.clear();
 	scsi_reset();
 	std::fill(std::begin(m_tg), std::end(m_tg), 0);
@@ -1347,6 +1370,7 @@ bool rs7000_state::virtual_int(u32 &intevt, u32 target_sr)
 {
 	int mask = (target_sr >> 4) & 15;
 	struct { u32 code; bool active; } src[] = {
+		{ 0x4e0, (m_sci_ssr & 0x38) && (m_sci_scr & 0x40) },   // SCI ERI (overrun, framing, parity)
 		{ 0x500, (m_sci_ssr & 0x40) && (m_sci_scr & 0x40) },   // SCI RXI
 		{ 0x520, (m_sci_ssr & 0x80) && (m_sci_scr & 0x80) },   // SCI TXI
 		{ 0x620, scsi_irq() },                                  // IRQ1: SCSI controller
@@ -2187,7 +2211,7 @@ u8 rs7000_state::sci_r(offs_t offset)
 	case 0x4: return m_sci_scr;
 	case 0x6: return m_sci_tdr;
 	case 0x8: return m_sci_ssr;
-	case 0xa: return 0;
+	case 0xa: return m_sci_rdr;
 	case 0xc: return m_sci_scmr;
 	}
 	return 0;
@@ -2219,6 +2243,8 @@ void rs7000_state::sci_w(offs_t offset, u8 data)
 
 void rs7000_state::console_out(u8 c)
 {
+	if (m_console->exists())
+		m_console->output(c);
 	if (c == '\n')
 	{
 		osd_printf_info("console: %s\n", m_cons_line);
@@ -2226,6 +2252,38 @@ void rs7000_state::console_out(u8 c)
 	}
 	else if (c != '\r')
 		m_cons_line += char(c);
+	if (!m_cons_prompt && m_cons_line.size() >= 5 && !m_cons_line.compare(m_cons_line.size() - 5, 5, "CNS >"))
+	{
+		m_cons_prompt = true;
+		for (char ch : m_cons_script)
+			m_cons_rx.push_back(ch == '\n' ? '\r' : u8(ch));
+	}
+}
+
+// SCI0 receiver: at most one character per character time (10 bits at 38400 baud = 260 us), only while the receiver
+// is on (SCR.RE) and RDR is free. Our interrupt sources are served when the kernel is left (at least every 1 ms, TMU0
+// tick), later than on the chip, so the host side waits for RDRF to clear instead of causing an overrun (ORER).
+// Host Enter (LF or CR LF) becomes CR.
+TIMER_CALLBACK_MEMBER(rs7000_state::console_rx_tick)
+{
+	if (m_console->exists())
+	{
+		u8 buf[64];
+		u32 n = m_console->input(buf, sizeof(buf));
+		for (u32 i = 0; i < n; i++)
+		{
+			if (buf[i] == '\n' && !m_cons_rx.empty() && m_cons_rx.back() == '\r')
+				continue;
+			m_cons_rx.push_back(buf[i] == '\n' ? '\r' : buf[i]);
+		}
+	}
+	if (m_cons_rx.empty() || !(m_sci_scr & 0x10))
+		return;
+	if (m_sci_ssr & 0x40)
+		return;              // RDR still full: the host side waits (no overrun, see above)
+	m_sci_rdr = m_cons_rx.front();
+	m_cons_rx.pop_front();
+	m_sci_ssr |= 0x40;       // RDRF
 }
 
 // The CPLD turns each encoder detent into a latched pulse: PTF bit 7-n = step, bit 3-n = direction (1 = up).
@@ -2399,6 +2457,7 @@ void rs7000_state::rs7000(machine_config &config)
 	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0);
 	SAMSUNG_K9F5608U0B(config, m_smc);   // SmartMedia card, 32 MB; blank (all 0xFF) until formatted
 
+	BITBANGER(config, m_console, 0);   // SCI0 debug console (CN23), e.g. -bitb socket.127.0.0.1:7000
 	MIDI_PORT(config, m_mdin);
 	midiin_slot(*m_mdin);
 	m_mdin->rxd_handler().set(FUNC(rs7000_state::midi_rx_w));
