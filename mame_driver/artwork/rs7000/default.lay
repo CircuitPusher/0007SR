@@ -259,6 +259,7 @@
 	<element name="t229"><text string="PAD 2"><color red="0.07" green="0.07" blue="0.07"/></text></element>
 	<element name="t230"><text string="SPACE"><color red="0.07" green="0.07" blue="0.07"/></text></element>
 	<element name="t231"><text string="DEL"><color red="0.07" green="0.07" blue="0.07"/></text></element>
+	<element name="logo"><image file="logo.png"/></element>
 	<view name="Panel">
 		<element ref="panel"><bounds x="0" y="0" width="978" height="805.4"/></element>
 		<screen index="0"><bounds x="83.6" y="188.4" width="282.8" height="75.41"/></screen>
@@ -733,6 +734,7 @@
 		<element ref="t229"><bounds x="883.17" y="582.12" width="37" height="11.56"/></element>
 		<element ref="t230"><bounds x="812.58" y="675.46" width="32.73" height="10.23"/></element>
 		<element ref="t231"><bounds x="891.85" y="675.46" width="19.64" height="10.23"/></element>
+		<element ref="logo"><bounds x="785.08" y="18.56" width="173.34" height="31.4"/></element>
 	</view>
 	<script><![CDATA[
 		-- encoder, manopole, selettore e volumi: rotella (patch locale di MAME) o trascinamento verticale

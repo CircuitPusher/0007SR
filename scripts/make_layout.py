@@ -665,6 +665,12 @@ for s_, x, y, size, align in LOGOS:
         for dy in (0, 0.3):
             I('\t\t<element ref="%s"><bounds %s/></element>' % (nm, bx(x0 + dx, y - size * 0.78 + dy, wd, size)))
 
+# logo "MUSIC PRODUCTION STUDIO / 0007SR" dell'utente (GUI_references/LOGO.png): artwork/rs7000/logo.png, inchiostro
+# INK con trasparenza, posizione e proporzioni di GUI_references/pannello_emulatore.png (inchiostro x 1571-1915, y 38-98)
+LOGO_PNG = (454.04, 190.28, 86.67, 15.70)   # x, y, larghezza, altezza in punti p.12
+w('\t<element name="logo"><image file="logo.png"/></element>')
+I('\t\t<element ref="logo"><bounds %s/></element>' % bx(*LOGO_PNG))
+
 w('\t<view name="Panel">')
 out.extend(items)
 w('\t</view>')
