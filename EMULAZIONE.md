@@ -280,6 +280,23 @@ tecnici in SPEC 5d.
    - Provato con dump finti (stili a schema noto, onde con valori noti ogni 4096 parole): rilevamento, valori letti
      dal driver e avvio fino alla console in entrambi i casi. Non provato con dump veri (non ne abbiamo).
 
+15. **Master Effect LO-FI** (2026-11-27): con LO-FI acceso l'uscita era zero esatto (con DRC e senza). Il programma
+   MEG che il firmware carica (passi 0xC0-0x11F) usa due bit che MAME non conosceva (solo questo effetto, gli
+   altri programmi non li hanno):
+   - **bit 0x20** = memorizza il risultato `p` come "flag" (sui confronti `contatore - N`, `x - soglia`, `x + soglia`);
+   - **bit 0x3F** = **salto condizionale in avanti**: niente calcolo di `p`; destinazione nei bit 0x10-0x18;
+     condizione: con 0x1B si salta se il segno del flag e' uguale a 0x1A (1 = negativo), senza 0x1B si salta se c'e'
+     0x19 (codici visti: 0C = se negativo, 08 = se non negativo, 02 = sempre). Le istruzioni saltate non fanno nulla
+     (le scritture gia' in pipeline arrivano lo stesso).
+   Senza i salti il limitatore scriveva sempre la soglia in r01 -> DC -> filtrata a zero. Ricavato dalla struttura del
+   programma (sample&hold con contatore r60, limitatore di pendenza su r01/r02, con destinazioni d9->dd, e5->e8,
+   e7->ec, ea->ec, ee->f1, f0/f3->f5); la codifica delle condizioni e' dedotta, non documentata. Implementato in
+   `CPU/swp30.cpp` (interprete, DRC con scritture ritardate protette solo se il programma ha salti, disassemblatore).
+   **Verificato**: in MAME l'uscita con LO-FI non e' piu' zero (DRC e interprete danno lo stesso livello); una
+   simulazione Python del programma scaricato (sinusoide in ingresso) da' -9 dB a 440 Hz e -37 dB a 6 kHz.
+   Non confrontato con una macchina vera. Prova: `scripts/rs7k_seq.lua` con l'azione `S<n>` (selettore MASTER
+   EFFECT, 6 = LO-FI) e `EFFECT ON/OFF`.
+
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
   cre_flg -41, wai_flg -46, set_flg -48, cre_sem -49, sig_sem -55, def_int -65, loc_cpu -8, unl_cpu -7, dly_tsk 0xAB,

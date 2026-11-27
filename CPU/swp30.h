@@ -289,6 +289,15 @@ private:
 		int m_icount;
 		u32 m_retval;
 
+		// Conditional skip, used by the lo-fi effect: an instruction with
+		// bit 0x20 latches p in m_flag, an instruction with bit 0x3f nullifies
+		// the following ones up to a target pc when its condition holds
+		s64 m_flag;
+		u32 m_skip_to;
+		bool m_drc_branches;
+		std::array<u32,     3> m_valid3;
+		std::array<u32,     2> m_valid2;
+
 		u16 prg_address_r();
 		void prg_address_w(u16 data);
 		template<int Sel> u16 prg_r();
@@ -318,6 +327,9 @@ private:
 
 		void step();
 		void drc(drcuml_block &block, u16 pc);
+		void drc_body(drcuml_block &block, u16 pc);
+		void drc_t_pipeline(drcuml_block &block, u16 pc);
+		static bool branch_taken(u64 opcode, s64 flag);
 		void drc_pack24(drcuml_block &block, bool dither, uml::code_label label);
 		void drc_t_value(drcuml_block &block, u32 index2);
 		void reset();

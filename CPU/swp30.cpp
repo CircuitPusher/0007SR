@@ -1899,6 +1899,10 @@ void swp30_device::device_start()
 	save_item(STRUCT_MEMBER(*m_meg, m_delay_2));
 	save_item(STRUCT_MEMBER(*m_meg, m_sample_counter));
 	save_item(STRUCT_MEMBER(*m_meg, m_retval));
+	save_item(STRUCT_MEMBER(*m_meg, m_flag));
+	save_item(STRUCT_MEMBER(*m_meg, m_skip_to));
+	save_item(STRUCT_MEMBER(*m_meg, m_valid3));
+	save_item(STRUCT_MEMBER(*m_meg, m_valid2));
 }
 
 void swp30_device::meg_state::reset()
@@ -1933,6 +1937,11 @@ void swp30_device::meg_state::reset()
 	m_delay_2 = 0;
 	m_sample_counter = 0;
 	m_retval = 0;
+	m_flag = 0;
+	m_skip_to = 0;
+	m_drc_branches = false;
+	std::fill(m_valid3.begin(), m_valid3.end(), 1);
+	std::fill(m_valid2.begin(), m_valid2.end(), 1);
 }
 
 void swp30_device::device_reset()
@@ -2956,7 +2965,13 @@ void swp30_device::mixer_step(const std::array<s32, 0x40> &samples_per_chan)
 //    m = low is read port, high is write port, memory register
 //    r = low is read port, high is write port, regular register
 
-//    A = seems to disable writing to p and nothing else? Used for lo-fi variation only
+//    A = conditional skip, no p computation.  With 0x1b set it is taken
+//        when the sign of the latched flag value equals 0x1a (1 =
+//        negative), otherwise when 0x19 is set.  When taken the following
+//        instructions up to the target pc in bits 0x10-0x18 do nothing
+//        (writes already in the pipeline still happen).  Used by the
+//        lo-fi effects (sample and hold, clipper).
+//    U (bit 0x20) = latch the computed p as the flag value for A
 //    B = set index to p
 //    C = set mem write register to p
 //    D = temp register write enable
@@ -3289,6 +3304,11 @@ offs_t swp30_disassembler::disassemble(std::ostream &stream, offs_t pc, const da
 	int dr = BIT(opcode, 0x30, 7);
 	int t  = BIT(opcode, 0x38, 3);
 
+	if(BIT(opcode, 0x3f)) {
+		std::string cond = BIT(opcode, 0x1b) ? (BIT(opcode, 0x1a) ? "if neg " : "if pos ") : BIT(opcode, 0x19) ? "" : "never ";
+		append(r, util::string_format("%sskip to %03x", cond, BIT(opcode, 0x10, 9)));
+	}
+
 	u32 mmode = BIT(opcode, 0x16, 2);
 	if(mmode != 0 && !BIT(opcode, 0x3f)) {
 		u32 m1t = BIT(opcode, 0x14, 2);
@@ -3394,8 +3414,11 @@ offs_t swp30_disassembler::disassemble(std::ostream &stream, offs_t pc, const da
 			append(r, util::string_format("t%x = %s", t, gconst(pc)));
 	}
 
-	if(BIT(opcode, 0x0a))
+	if(BIT(opcode, 0x0a) && !BIT(opcode, 0x3f))
 		append(r, "nodither");
+
+	if(BIT(opcode, 0x20))
+		append(r, "flag = p");
 
 	u32 memmode = BIT(opcode, 0x24, 2);
 	if(memmode) {
@@ -3485,6 +3508,109 @@ void swp30_device::meg_state::drc_t_value(drcuml_block &block, u32 index2)
 
 void swp30_device::meg_state::drc(drcuml_block &block, u16 pc)
 {
+	// Labels 9-13, the body uses 0-8
+	enum {
+		L_V3 = 9,  // guarded store of the third-instruction slot
+		L_V2,      // guarded store of the second-instruction slot
+		L_NT,      // branch not taken
+		L_SKIP,    // instruction nullified by a taken branch
+		L_END,
+	};
+
+	UML_DEBUG(block, pc);
+
+	u64 opcodep3 = m_program[(pc + 384 - 3) % 384];
+	u64 opcodep2 = m_program[(pc + 384 - 2) % 384];
+	u64 opcode   = m_program[pc];
+	u32 index3 = pc % 3;
+	u32 index2 = pc % 2;
+
+	if(m_drc_branches && pc == 0)
+		UML_MOV(block, mem(&m_skip_to), 0);
+
+	// Store the m and r registers and the index at the third instruction,
+	// unless it was nullified
+	int delayed_md = BIT(opcodep3, 0x27, 6);
+	int delayed_rd = BIT(opcodep3, 0x30, 7);
+	bool delayed_idx = BIT(opcodep3, 0x3e);
+	if(m_drc_branches && (delayed_md || delayed_rd || delayed_idx)) {
+		UML_CMP(block, mem(&m_valid3[index3]), 0);
+		UML_JMPc(block, COND_E, (pc << 4) | L_V3);
+	}
+	if(delayed_md)
+		UML_MOV(block, mem(&m_m[delayed_md]), mem(&m_mw_value[index3]));
+	if(delayed_rd)
+		UML_MOV(block, mem(&m_r[delayed_rd]), mem(&m_rw_value[index3]));
+	if(delayed_idx)
+		UML_MOV(block, mem(&m_ram_index), mem(&m_index_value[index3]));
+	if(m_drc_branches && (delayed_md || delayed_rd || delayed_idx))
+		UML_LABEL(block, (pc << 4) | L_V3);
+
+	// Store the memw and memr registers at the second instruction
+	bool delayed_mw = BIT(opcodep2, 0x3d);
+	bool delayed_mr = BIT(opcodep2, 0x25);
+	if(m_drc_branches && (delayed_mw || delayed_mr)) {
+		UML_CMP(block, mem(&m_valid2[index2]), 0);
+		UML_JMPc(block, COND_E, (pc << 4) | L_V2);
+	}
+	if(delayed_mw)
+		UML_MOV(block, mem(&m_ram_write), mem(&m_memw_value[index2]));
+	if(delayed_mr)
+		UML_MOV(block, mem(&m_ram_read), mem(&m_memr_value[index2]));
+	if(m_drc_branches && (delayed_mw || delayed_mr))
+		UML_LABEL(block, (pc << 4) | L_V2);
+
+	if(!m_drc_branches) {
+		drc_body(block, pc);
+		return;
+	}
+
+	bool w3 = BIT(opcode, 0x27, 6) || BIT(opcode, 0x30, 7) || BIT(opcode, 0x3e);
+	bool w2 = BIT(opcode, 0x3d) || BIT(opcode, 0x25);
+
+	UML_CMP(block, mem(&m_skip_to), pc);
+	UML_JMPc(block, COND_A, (pc << 4) | L_SKIP);
+
+	if(w3)
+		UML_MOV(block, mem(&m_valid3[index3]), 1);
+	if(w2)
+		UML_MOV(block, mem(&m_valid2[index2]), 1);
+
+	if(BIT(opcode, 0x3f)) {
+		// Branch, see branch_taken
+		u32 target = BIT(opcode, 0x10, 9);
+		if(BIT(opcode, 0x1b)) {
+			UML_DCMP(block, mem(&m_flag), 0);
+			UML_JMPc(block, BIT(opcode, 0x1a) ? COND_GE : COND_L, (pc << 4) | L_NT);
+			UML_MOV(block, mem(&m_skip_to), target);
+			UML_LABEL(block, (pc << 4) | L_NT);
+		} else if(BIT(opcode, 0x19))
+			UML_MOV(block, mem(&m_skip_to), target);
+	}
+
+	drc_body(block, pc);
+	UML_JMP(block, (pc << 4) | L_END);
+
+	UML_LABEL(block, (pc << 4) | L_SKIP);
+	if(w3)
+		UML_MOV(block, mem(&m_valid3[index3]), 0);
+	if(w2)
+		UML_MOV(block, mem(&m_valid2[index2]), 0);
+	drc_t_pipeline(block, pc);
+	UML_LABEL(block, (pc << 4) | L_END);
+}
+
+void swp30_device::meg_state::drc_t_pipeline(drcuml_block &block, u16 pc)
+{
+	// The T write from p of the instruction two cycles later reads the p
+	// value computed now
+	u64 opcode2 = m_program[(pc + 2) % 384];
+	if(BIT(opcode2, 0x3b, 2) == 3)
+		drc_t_value(block, pc % 2);
+}
+
+void swp30_device::meg_state::drc_body(drcuml_block &block, u16 pc)
+{
 	enum {
 		L_ABS,     // abs value on p
 		L_ABS2,    // abs value on the mac add branch
@@ -3497,36 +3623,10 @@ void swp30_device::meg_state::drc(drcuml_block &block, u16 pc)
 		L_PACK_R,  // truncation towards zero, r write
 	};
 
-	UML_DEBUG(block, pc);
-
-	u64 opcodep3 = m_program[(pc + 384 - 3) % 384];
-	u64 opcodep2 = m_program[(pc + 384 - 2) % 384];
 	u64 opcode   = m_program[pc];
 	u64 opcode2  = m_program[(pc +       2) % 384];
 	u32 index3 = pc % 3;
 	u32 index2 = pc % 2;
-
-	// Store the m register at the third instruction
-	int delayed_md = BIT(opcodep3, 0x27, 6);
-	if(delayed_md)
-		UML_MOV(block, mem(&m_m[delayed_md]), mem(&m_mw_value[index3]));
-
-	// Store the r register at the third instruction
-	int delayed_rd = BIT(opcodep3, 0x30, 7);
-	if(delayed_rd)
-		UML_MOV(block, mem(&m_r[delayed_rd]), mem(&m_rw_value[index3]));
-
-	// Store the index register at the third instruction
-	if(BIT(opcodep3, 0x3e))
-		UML_MOV(block, mem(&m_ram_index), mem(&m_index_value[index3]));
-
-	// Store the memw register at the second instruction
-	if(BIT(opcodep2, 0x3d))
-		UML_MOV(block, mem(&m_ram_write), mem(&m_memw_value[index2]));
-
-	// Store the memr register at the second instruction
-	if(BIT(opcodep2, 0x25))
-		UML_MOV(block, mem(&m_ram_read), mem(&m_memr_value[index2]));
 
 	int sm = BIT(opcode, 0x04, 6);
 	int sr = BIT(opcode, 0x0b, 7);
@@ -3698,6 +3798,8 @@ void swp30_device::meg_state::drc(drcuml_block &block, u16 pc)
 		}
 
 		UML_DMOV(block, mem(&m_p), I0);
+		if(BIT(opcode, 0x20))
+			UML_DMOV(block, mem(&m_flag), I0);
 	}
 
 	if(dm) {
@@ -3896,6 +3998,22 @@ void swp30_device::meg_state::step()
 
 	u64 opcode = m_swp->m_program_cache.read_qword(m_pc);
 
+	// Between a taken branch and its target the instructions do nothing,
+	// the writes already in the pipeline still happen
+	if(m_pc < m_skip_to) {
+		m_mw_reg[m_delay_3] = 0;
+		m_rw_reg[m_delay_3] = 0;
+		m_index_active[m_delay_3] = false;
+		m_memw_active[m_delay_2] = false;
+		m_t_value[m_delay_2] = s16(std::clamp<s64>(m_p >> (15+8), -0x8000, 0x7fff));
+		opcode = 0;
+		goto advance;
+	}
+
+	if(BIT(opcode, 0x3f) && branch_taken(opcode, m_flag))
+		m_skip_to = BIT(opcode, 0x10, 9);
+
+	{
 	int sm = BIT(opcode, 0x04, 6);
 	int sr = BIT(opcode, 0x0b, 7);
 	int dm = BIT(opcode, 0x27, 6);
@@ -3903,8 +4021,9 @@ void swp30_device::meg_state::step()
 	int t  = BIT(opcode, 0x38, 3);
 
 	u32 mmode = BIT(opcode, 0x16, 2);
-	// Without a multiplier the adder, shift and saturation still apply
-	if(mmode != 0 || BIT(opcode, 0x1a, 6)) {
+	// Without a multiplier the adder, shift and saturation still apply.
+	// A branch does not compute p
+	if(!BIT(opcode, 0x3f) && (mmode != 0 || BIT(opcode, 0x1a, 6))) {
 		u32 m1t = BIT(opcode, 0x14, 2);
 		s64 m1 = (m1t == 1 || m1t == 2) ? m_t[t] : m_const[m_pc];
 		if(BIT(opcode, 0x13))
@@ -3974,6 +4093,8 @@ void swp30_device::meg_state::step()
 		}
 
 		m_p = r;
+		if(BIT(opcode, 0x20))
+			m_flag = r;
 	}
 
 	m_mw_reg[m_delay_3] = dm;
@@ -4078,7 +4199,9 @@ void swp30_device::meg_state::step()
 		}
 		break;
 	}
+	}
 
+ advance:
 	m_delay_3 ++;
 	if(m_delay_3 == 3)
 		m_delay_3 = 0;
@@ -4090,8 +4213,22 @@ void swp30_device::meg_state::step()
 	m_pc ++;
 	m_icount --;
 
-	if(m_pc == 0x180)
+	if(m_pc == 0x180) {
 		m_pc = 0;
+		m_skip_to = 0;
+	}
+}
+
+// Branch condition, bits 0x19-0x1b: with 0x1b set the branch is taken
+// when the sign of the latched value equals 0x1a (1 = negative), else
+// when 0x19 is set.  Deduced from the RS7000 lo-fi program (sample and
+// hold counter, clipper): 0c = if negative, 08 = if not negative,
+// 02 = always.  The target pc is in bits 0x10-0x18.
+bool swp30_device::meg_state::branch_taken(u64 opcode, s64 flag)
+{
+	if(BIT(opcode, 0x1b))
+		return (flag < 0) == BIT(opcode, 0x1a);
+	return BIT(opcode, 0x19);
 }
 
 void swp30_device::execute_run()
@@ -4100,6 +4237,12 @@ void swp30_device::execute_run()
 		if(m_meg_program_changed) {
 			m_drcuml->reset();
 			m_meg_program_changed = false;
+			m_meg->m_drc_branches = false;
+			for(u16 pc = 0; pc != 384; pc++)
+				if(BIT(m_meg->m_program[pc], 0x3f))
+					m_meg->m_drc_branches = true;
+			std::fill(m_meg->m_valid3.begin(), m_meg->m_valid3.end(), 1);
+			std::fill(m_meg->m_valid2.begin(), m_meg->m_valid2.end(), 1);
 			drcuml_block &block(m_drcuml->begin_block(16384));
 			UML_HANDLE(block, *m_meg_drc_entry);
 			for(u16 pc = 0; pc != 384; pc++)
