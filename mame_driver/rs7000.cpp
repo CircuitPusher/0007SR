@@ -34,7 +34,9 @@
 #include "bus/midi/midi.h"
 #include "imagedev/bitbngr.h"
 #include "cpu/sh/sh4.h"
+#include "bus/nscsi/devices.h"
 #include "machine/nandflash.h"
+#include "machine/nscsi_bus.h"
 #include "machine/nvram.h"
 #include "sound/swp30.h"
 #include "video/sed1330.h"
@@ -66,8 +68,601 @@
 #define LOG_SMC   (1U << 8)   // SmartMedia commands and power
 #define LOG_SMCA  (1U << 9)   // SmartMedia addresses
 #define LOG_AIEB  (1U << 10)  // AIEB2 board: serial words sent to its chips
-#define KLOG_MASK (LOG_KERN | LOG_AIEB) // add LOG_MIDI, LOG_WAVE, LOG_SVC (every service call) as needed
+#define LOG_SCSI  (1U << 11)  // SCSI controller commands and their ends
+#define KLOG_MASK (LOG_KERN | LOG_AIEB) // add LOG_MIDI, LOG_WAVE, LOG_SCSI, LOG_SVC (every service call) as needed
 #define KLOG(mask, ...) do { if (KLOG_MASK & (mask)) osd_printf_verbose(__VA_ARGS__); } while (0)
+
+
+/*
+    Epson S1R72104 SCSI controller (SPC7214F0B on the RS7000 board), after the Epson technical manual MF1529-01.
+    Initiator side only (the firmware's target-mode code is for SCSI Comm. with a computer, not emulated).
+    Registers are bytes 0x00-0x1F. The data port PD15-0 runs in slave mode on the RS7000: the SH7709 DMAC moves the
+    data on external request (DREQ0), which MAME's DMAC does not do; the driver does those transfers, prompted by the
+    drq callback (port_count() says how many bytes the port can give or take now).
+*/
+class s1r72104_device : public device_t, public nscsi_device_interface, public nscsi_slot_card_interface
+{
+public:
+	s1r72104_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock = 0);
+
+	auto drq_cb() { return m_drq_cb.bind(); }
+	auto irq_cb() { return m_irq_cb.bind(); }
+
+	u8 read(offs_t reg);
+	void write(offs_t reg, u8 data);
+	bool irq() const;
+	int port_count() const;             // bytes the data port can deliver (data in) or accept (data out) now
+	bool port_out() const { return m_dma && m_out; }
+	bool port_last(int size) const { return m_out ? m_port_left < u32(size) : !m_count; }   // final, shorter unit
+	u8 port_byte_r();
+	void port_byte_w(u8 data);
+	bool swap() const { return m_reg[CONFIG0] & 0x04; }   // 16-bit port: first byte on PD15-8
+
+	virtual void scsi_ctrl_changed() override;
+
+protected:
+	virtual void device_start() override ATTR_COLD;
+	virtual void device_reset() override ATTR_COLD;
+
+private:
+	enum : u8 {
+		MAININT = 0x00, SCSIINT1, SCSIINT2, RESET = 0x07, SCSIMODE0 = 0x09, SCSIMODE1, SCSICTL, SCSIDATA, SYNCMODE,
+		OWNID, SDID, SELTIME, FIFOCTL, FIFODATA, NDMASIZE, COMMAND, DMACTL = 0x17, DTBC2 = 0x19, DTBC1, DTBC0,
+		CONFIG0, CONFIG1, TEST, REVISION
+	};
+	// MAININT
+	static constexpr u8 M_GOOD = 0x80, M_SABT = 0x40, M_EXEC = 0x20, M_DTCMP = 0x02, M_ASCMP = 0x01;
+	// SCSIINT1 / SCSIINT2
+	static constexpr u8 I1_SELTO = 0x20, I1_BFREE = 0x08, I1_ILPHS = 0x04, I2_SRST = 0x40, I2_CMDER = 0x08;
+
+	enum class st : u8 { IDLE, SEL_BUSFREE, SEL_ARB, SEL_WAIT_BSY, XFER, RST, WAIT };
+	// one phase of a transfer command
+	struct xstep { u8 phase; bool out, dma, reload; };
+
+	devcb_write_line m_drq_cb;
+	devcb_write_line m_irq_cb;
+	bool m_irq = false;
+	void update_irq()
+	{
+		bool i = irq();
+		if (i != m_irq)
+		{
+			m_irq = i;
+			m_irq_cb(i ? ASSERT_LINE : CLEAR_LINE);
+		}
+	}
+	emu_timer *m_timer = nullptr;
+	u8 m_reg[0x20] = {};
+	u8 m_fifo[16] = {};
+	int m_fifo_rd = 0, m_fifo_n = 0;
+	st m_state = st::IDLE;
+	bool m_connected = false;
+	bool m_ack = false;                 // ACK asserted, waiting for the target to drop REQ
+	bool m_ack_held = false;            // ACK left asserted after the last byte of a command (until Negate_ACK)
+	bool m_in_step = false, m_step_again = false;
+	xstep m_steps[2] = {};
+	int m_nsteps = 0, m_cur = 0;
+	bool m_out = false, m_dma = false;  // current step direction, DMA (DTBC count) or non-DMA (NDMASIZE count)
+	bool m_port = false;                // DMA through the data port (else through FIFODATA)
+	bool m_sent = false;                // reload step: a byte went since NDMASIZE was set again
+	u32 m_count = 0;                    // DMA: bytes left on the SCSI side
+	u32 m_port_left = 0;                // DMA out: bytes the port has still to give
+	bool m_drq = false;
+	u8 m_cdb[16] = {};                  // command bytes sent, for the log
+	int m_cdb_n = 0;
+
+	void step();
+	void step_once();
+	void command(u8 cmd);
+	void start_xfer(const std::initializer_list<xstep> &steps);
+	void begin_step();
+	void end_command(u8 mainint, u8 int1 = 0, u8 int2 = 0);
+	void release_bus();
+	void negate_ack();
+	void update_drq();
+	void fifo_clear() { m_fifo_rd = m_fifo_n = 0; }
+	void fifo_push(u8 d) { if (m_fifo_n < 16) m_fifo[(m_fifo_rd + m_fifo_n++) & 15] = d; }
+	u8 fifo_pop() { if (!m_fifo_n) return 0; u8 d = m_fifo[m_fifo_rd]; m_fifo_rd = (m_fifo_rd + 1) & 15; m_fifo_n--; return d; }
+	u32 dtbc() const { u32 n = (m_reg[DTBC2] << 16) | (m_reg[DTBC1] << 8) | m_reg[DTBC0]; return n ? n : 0x1000000; }
+	void set_dtbc(u32 n) { m_reg[DTBC2] = n >> 16; m_reg[DTBC1] = n >> 8; m_reg[DTBC0] = n; }
+	TIMER_CALLBACK_MEMBER(timer_cb);
+};
+
+DEFINE_DEVICE_TYPE(S1R72104, s1r72104_device, "s1r72104", "Epson S1R72104 SCSI controller")
+
+s1r72104_device::s1r72104_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, S1R72104, tag, owner, clock)
+	, nscsi_device_interface(mconfig, *this)
+	, nscsi_slot_card_interface(mconfig, *this, DEVICE_SELF)
+	, m_drq_cb(*this)
+	, m_irq_cb(*this)
+{
+}
+
+void s1r72104_device::device_start()
+{
+	m_timer = timer_alloc(FUNC(s1r72104_device::timer_cb), this);
+}
+
+void s1r72104_device::device_reset()
+{
+	std::fill(std::begin(m_reg), std::end(m_reg), 0);
+	m_reg[SCSIMODE0] = 0x80;
+	m_reg[NDMASIZE] = 0xff;
+	fifo_clear();
+	m_timer->adjust(attotime::never);
+	m_state = st::IDLE;
+	m_connected = m_ack = m_ack_held = m_dma = m_out = m_port = false;
+	m_nsteps = m_cur = 0;
+	m_count = m_port_left = 0;
+	release_bus();
+	m_scsi_bus->ctrl_wait(m_scsi_refid, S_ALL, S_ALL);
+	update_drq();
+}
+
+void s1r72104_device::release_bus()
+{
+	m_scsi_bus->data_w(m_scsi_refid, 0);
+	m_scsi_bus->ctrl_w(m_scsi_refid, 0, S_ALL);
+	m_ack = m_ack_held = false;
+}
+
+void s1r72104_device::negate_ack()
+{
+	if (m_ack_held)
+	{
+		m_ack_held = false;
+		m_scsi_bus->ctrl_w(m_scsi_refid, 0, S_ACK);
+	}
+}
+
+bool s1r72104_device::irq() const
+{
+	u8 m = m_reg[MAININT] & (M_GOOD | M_SABT | M_ASCMP | ((m_reg[SCSIMODE0] & 0x40) ? 0 : M_DTCMP));
+	return (m_reg[SCSIMODE0] & 0x80) && (m || m_reg[SCSIINT1] || m_reg[SCSIINT2]);
+}
+
+u8 s1r72104_device::read(offs_t reg)
+{
+	reg &= 0x1f;
+	switch (reg)
+	{
+	case MAININT:
+		return (m_reg[MAININT] & 0xe3) | (m_reg[SCSIINT1] ? 0x10 : 0) | (m_reg[SCSIINT2] ? 0x08 : 0);
+	case SCSICTL: {
+		// live bus lines, active high: ACK ATN SEL BSY REQ MSG I/O C/D
+		u32 c = m_scsi_bus->ctrl_r();
+		return (c & S_ACK ? 0x80 : 0) | (c & S_ATN ? 0x40 : 0) | (c & S_SEL ? 0x20 : 0) | (c & S_BSY ? 0x10 : 0)
+			| (c & S_REQ ? 0x08 : 0) | (c & S_MSG ? 0x04 : 0) | (c & S_INP ? 0x02 : 0) | (c & S_CTL ? 0x01 : 0);
+	}
+	case SCSIDATA:
+		return m_scsi_bus->data_r();
+	case FIFOCTL:
+		return (m_fifo_n == 16 ? 0x02 : 0) | (m_fifo_n ? 0 : 0x01);
+	case FIFODATA: {
+		u8 d = fifo_pop();
+		if (!machine().side_effects_disabled())
+			step();
+		return d;
+	}
+	case COMMAND:
+	case REVISION:
+	default:
+		return m_reg[reg];
+	}
+}
+
+void s1r72104_device::write(offs_t reg, u8 data)
+{
+	reg &= 0x1f;
+	switch (reg)
+	{
+	case MAININT: m_reg[MAININT] &= ~(data & (M_GOOD | M_SABT | M_DTCMP | M_ASCMP)); break;
+	case SCSIINT1:
+	case SCSIINT2: m_reg[reg] &= ~data; break;
+	case RESET: device_reset(); break;
+	case SCSICTL:
+	case SCSIDATA: m_reg[reg] = data; break;   // direct control of the lines (SCSIMODE1 DIRECT): not used by the OS
+	case FIFOCTL:
+		if (data & 0x04)
+			fifo_clear();
+		step();
+		break;
+	case FIFODATA:
+		fifo_push(data);
+		step();
+		break;
+	case NDMASIZE:
+		m_reg[NDMASIZE] = data;
+		m_sent = false;
+		step();
+		break;
+	case COMMAND:
+		command(data);
+		break;
+	case DMACTL:
+		m_reg[DMACTL] = data & 3;
+		step();
+		break;
+	case TEST:
+	case REVISION: break;
+	default: m_reg[reg] = data; break;
+	}
+	update_irq();
+}
+
+void s1r72104_device::end_command(u8 mainint, u8 int1, u8 int2)
+{
+	if (m_reg[COMMAND] == 0x1a && m_fifo_n == 2)
+		KLOG(LOG_SCSI, "scsi: end 1a status %02x message %02x\n", m_fifo[m_fifo_rd], m_fifo[(m_fifo_rd + 1) & 15]);
+	else
+		KLOG(LOG_SCSI, "scsi: end %02x main %02x int1 %02x int2 %02x\n", m_reg[COMMAND], mainint, int1, int2);
+	if (m_dma)
+		mainint |= M_DTCMP;
+	m_reg[MAININT] = (m_reg[MAININT] & ~M_EXEC) | mainint;
+	m_reg[SCSIINT1] |= int1;
+	m_reg[SCSIINT2] |= int2;
+	m_state = st::IDLE;
+	m_timer->adjust(attotime::never);
+	m_nsteps = m_cur = 0;
+	m_dma = false;
+	update_drq();
+	update_irq();
+}
+
+void s1r72104_device::command(u8 cmd)
+{
+	m_reg[COMMAND] = cmd;
+	if (cmd >= 0x12)
+		KLOG(LOG_SCSI, "scsi: command %02x count %d fifo %d\n", cmd, cmd == 0x13 || cmd == 0x15 ? int(dtbc()) : m_reg[NDMASIZE], m_fifo_n);
+	else
+		KLOG(LOG_SCSI, "scsi: command %02x (target %d)\n", cmd, m_reg[SDID] & 7);
+	bool busy = m_reg[MAININT] & M_EXEC;
+	switch (cmd)
+	{
+	case 0x01:   // Abort_SCSI
+		if (busy)
+		{
+			if (m_state == st::SEL_ARB || m_state == st::SEL_WAIT_BSY || !m_connected)
+				release_bus();
+			else
+				m_scsi_bus->ctrl_w(m_scsi_refid, 0, S_ACK | S_ATN);
+			m_ack = false;
+			end_command(M_SABT);
+		}
+		return;
+	case 0x04:   // Assert_RST: RST for 768 x 50 ns, then bus free and SRST
+		m_reg[MAININT] |= M_EXEC;
+		m_state = st::RST;
+		m_scsi_bus->data_w(m_scsi_refid, 0);
+		m_scsi_bus->ctrl_w(m_scsi_refid, S_RST, S_ALL);
+		m_connected = m_ack = false;
+		m_timer->adjust(attotime::from_nsec(768 * 50));
+		return;
+	case 0x07:   // Assert_ATN (no interrupt)
+		if (m_connected)
+			m_scsi_bus->ctrl_w(m_scsi_refid, S_ATN, S_ATN);
+		return;
+	case 0x08:   // SEL_MSG_clear (SCAM, no interrupt)
+		return;
+	case 0x11:   // Negate_ACK (no interrupt): ACK left asserted by the last byte of the previous command
+		if (!busy)
+		{
+			negate_ack();
+			step();
+		}
+		return;
+	case 0x05:   // Busfree: target mode only, ignored in initiator mode
+		return;
+	}
+
+	if (busy)
+	{
+		m_reg[SCSIINT2] |= I2_CMDER;
+		return;
+	}
+
+	switch (cmd)
+	{
+	case 0x09: case 0x0a: case 0x0b:   // selections
+		m_reg[MAININT] |= M_EXEC;
+		m_state = st::SEL_BUSFREE;
+		if (cmd == 0x0a)
+			start_xfer({ { S_PHASE_MSG_OUT, true, false, false }, { S_PHASE_COMMAND, true, false, true } });
+		else if (cmd == 0x0b)
+			start_xfer({ { S_PHASE_COMMAND, true, false, false } });
+		else
+			m_nsteps = 0;
+		m_state = st::SEL_BUSFREE;
+		step();
+		return;
+	case 0x0c: case 0x0d: case 0x0e: case 0x0f:   // target mode and reselection: nobody ever answers
+		m_reg[MAININT] |= M_EXEC;
+		m_state = st::WAIT;
+		return;
+	}
+
+	if (!m_connected)
+	{
+		m_reg[SCSIINT2] |= I2_CMDER;
+		return;
+	}
+	switch (cmd)
+	{
+	case 0x12: start_xfer({ { S_PHASE_COMMAND,  true,  false, false } }); break;   // Command_Out
+	case 0x13: start_xfer({ { S_PHASE_DATA_OUT, true,  true,  false } }); break;   // DMA_Data_Out
+	case 0x14: start_xfer({ { S_PHASE_DATA_OUT, true,  false, false } }); break;   // Non-DMA_Data_Out
+	case 0x15: start_xfer({ { S_PHASE_DATA_IN,  false, true,  false } }); break;   // DMA_Data_In
+	case 0x16: start_xfer({ { S_PHASE_DATA_IN,  false, false, false } }); break;   // Non-DMA_Data_In
+	case 0x17: m_reg[NDMASIZE] = 1; start_xfer({ { S_PHASE_STATUS, false, false, false } }); break;   // Status_In
+	case 0x18: start_xfer({ { S_PHASE_MSG_IN,   false, false, false } }); break;   // Message_In
+	case 0x19:                                                                       // Message_Out
+		m_scsi_bus->ctrl_w(m_scsi_refid, S_ATN, S_ATN);
+		start_xfer({ { S_PHASE_MSG_OUT, true, false, false } });
+		break;
+	case 0x1a:                                                                       // Status_Message
+		m_reg[NDMASIZE] = 1;
+		start_xfer({ { S_PHASE_STATUS, false, false, false }, { S_PHASE_MSG_IN, false, false, true } });
+		break;
+	default:
+		m_reg[SCSIINT2] |= I2_CMDER;
+		return;
+	}
+	m_reg[MAININT] |= M_EXEC;
+	m_state = st::XFER;
+	begin_step();
+	negate_ack();   // a transfer command first lets go of the ACK of the previous one
+	step();
+}
+
+void s1r72104_device::start_xfer(const std::initializer_list<xstep> &steps)
+{
+	m_nsteps = 0;
+	for (const auto &s : steps)
+		m_steps[m_nsteps++] = s;
+	m_cur = 0;
+}
+
+void s1r72104_device::begin_step()
+{
+	const xstep &s = m_steps[m_cur];
+	m_out = s.out;
+	m_dma = s.dma;
+	m_sent = false;
+	m_cdb_n = 0;
+	m_port = m_dma && !(m_reg[DMACTL] & 0x02);
+	if (m_dma)
+	{
+		m_count = m_port_left = dtbc();
+		if (m_port)
+			fifo_clear();
+	}
+	else if (s.reload && s.phase == S_PHASE_MSG_IN)
+		m_reg[NDMASIZE] = 1;   // Status_Message: one message byte after the status
+	update_drq();
+}
+
+TIMER_CALLBACK_MEMBER(s1r72104_device::timer_cb)
+{
+	switch (m_state)
+	{
+	case st::RST:
+		m_scsi_bus->ctrl_w(m_scsi_refid, 0, S_ALL);
+		end_command(0, 0, I2_SRST);
+		break;
+	case st::SEL_ARB:
+		// arbitration won (nobody else arbitrates): selection, the initiator and target IDs on the data bus
+		m_scsi_bus->data_w(m_scsi_refid, (1 << (m_reg[OWNID] & 7)) | (1 << (m_reg[SDID] & 7)));
+		m_scsi_bus->ctrl_w(m_scsi_refid, S_SEL | (m_reg[COMMAND] == 0x0a ? S_ATN : 0), S_SEL | S_ATN);
+		m_scsi_bus->ctrl_w(m_scsi_refid, 0, S_BSY);
+		m_state = st::SEL_WAIT_BSY;
+		// timeout: SELTIME x 2^15 x 50 ns (0 = none)
+		m_timer->adjust(m_reg[SELTIME] ? attotime::from_nsec(u64(m_reg[SELTIME]) * 32768 * 50) : attotime::never);
+		step();
+		break;
+	case st::SEL_WAIT_BSY:
+		release_bus();
+		end_command(0, I1_SELTO);
+		break;
+	default:
+		break;
+	}
+}
+
+void s1r72104_device::scsi_ctrl_changed()
+{
+	step();
+}
+
+void s1r72104_device::step()
+{
+	if (m_in_step)
+	{
+		m_step_again = true;
+		return;
+	}
+	m_in_step = true;
+	do
+	{
+		m_step_again = false;
+		step_once();
+	} while (m_step_again);
+	m_in_step = false;
+	update_drq();
+	update_irq();
+}
+
+void s1r72104_device::step_once()
+{
+	u32 ctrl = m_scsi_bus->ctrl_r();
+
+	if (m_connected && !(ctrl & S_BSY) && m_state != st::SEL_WAIT_BSY)
+	{
+		// bus free: the target let go. Reported also outside a command: the OS waits for this interrupt at the end
+		// of every transaction (ISR 8c101454 sets 8c546bd8, read by 8c117820), otherwise it ends with error -586
+		m_connected = false;
+		release_bus();
+		if (m_state == st::XFER)
+			end_command(0, I1_BFREE);
+		else
+			m_reg[SCSIINT1] |= I1_BFREE;
+		return;
+	}
+
+	switch (m_state)
+	{
+	case st::SEL_BUSFREE:
+		if (!(ctrl & (S_BSY | S_SEL)))
+		{
+			m_connected = false;
+			m_scsi_bus->data_w(m_scsi_refid, 1 << (m_reg[OWNID] & 7));
+			m_scsi_bus->ctrl_w(m_scsi_refid, S_BSY, S_BSY);
+			m_state = st::SEL_ARB;
+			m_timer->adjust(attotime::from_nsec(2400));   // arbitration delay
+		}
+		break;
+
+	case st::SEL_WAIT_BSY:
+		if (ctrl & S_BSY)
+		{
+			m_timer->adjust(attotime::never);
+			m_scsi_bus->data_w(m_scsi_refid, 0);
+			m_scsi_bus->ctrl_w(m_scsi_refid, 0, S_SEL);
+			m_connected = true;
+			if (!m_nsteps)
+				end_command(M_GOOD);
+			else
+			{
+				m_state = st::XFER;
+				begin_step();
+				m_step_again = true;
+			}
+		}
+		break;
+
+	case st::XFER: {
+		const xstep &s = m_steps[m_cur];
+		if (m_ack)
+		{
+			if (ctrl & S_REQ)
+				break;
+			// the byte is taken. After the last one of the command ACK stays asserted (the OS waits for it after
+			// the command phase and negates it with Negate_ACK or the next transfer command)
+			bool scsi_done = m_dma ? !m_count : s.reload ? m_sent && !m_reg[NDMASIZE] : !m_reg[NDMASIZE];
+			m_scsi_bus->data_w(m_scsi_refid, 0);
+			m_ack = false;
+			if (scsi_done && m_cur == m_nsteps - 1)
+				m_ack_held = true;
+			else
+				m_scsi_bus->ctrl_w(m_scsi_refid, 0, S_ACK);
+		}
+
+		// end of this phase?
+		bool done;
+		if (m_dma)
+			done = !m_count && (m_out || !m_port || !m_fifo_n);
+		else if (s.reload)
+			done = m_sent && !m_reg[NDMASIZE];
+		else
+			done = !m_reg[NDMASIZE];
+		if (done)
+		{
+			if (s.phase == S_PHASE_COMMAND && m_cdb_n)
+			{
+				std::string t;
+				for (int i = 0; i < m_cdb_n; i++)
+					t += util::string_format(" %02x", m_cdb[i]);
+				KLOG(LOG_SCSI, "scsi: id %d cdb%s\n", m_reg[SDID] & 7, t);
+				m_cdb_n = 0;
+			}
+			if (++m_cur < m_nsteps)
+			{
+				begin_step();
+				m_step_again = true;
+			}
+			else
+				end_command(M_GOOD);
+			break;
+		}
+
+		if (!(ctrl & S_REQ))
+			break;
+		if ((ctrl & S_PHASE_MASK) != s.phase)
+		{
+			end_command(0, I1_ILPHS);
+			break;
+		}
+		if (m_dma && !(m_reg[DMACTL] & 0x01))
+			break;   // waiting for DTGO
+		if ((m_dma && !m_count) || (!m_dma && !m_reg[NDMASIZE]))
+			break;   // DMA in: the port has still to empty the FIFO; reload step: waiting for NDMASIZE
+		if (m_out)
+		{
+			if (!m_fifo_n)
+				break;   // waiting for the CPU or the port to fill the FIFO
+			u8 d = fifo_pop();
+			bool last = m_dma ? m_count == 1 : m_reg[NDMASIZE] == 1;
+			if (s.phase == S_PHASE_MSG_OUT && last)
+				m_scsi_bus->ctrl_w(m_scsi_refid, 0, S_ATN);   // ATN off before ACK of the last message byte
+			if (s.phase == S_PHASE_COMMAND && m_cdb_n < 16)
+				m_cdb[m_cdb_n++] = d;
+			m_scsi_bus->data_w(m_scsi_refid, d);
+		}
+		else
+		{
+			if (m_fifo_n == 16)
+				break;   // waiting for the CPU or the port to read the FIFO
+			fifo_push(m_scsi_bus->data_r());
+		}
+		if (m_dma)
+			m_count--;
+		else
+			m_reg[NDMASIZE]--;
+		m_sent = true;
+		m_ack = true;
+		m_scsi_bus->ctrl_w(m_scsi_refid, S_ACK, S_ACK);
+		m_step_again = true;
+		break;
+	}
+
+	default:
+		break;
+	}
+}
+
+int s1r72104_device::port_count() const
+{
+	if (!m_port || m_state != st::XFER)
+		return 0;
+	if (m_out)
+		return std::min<u32>(m_port_left, 16 - m_fifo_n);
+	return m_fifo_n;
+}
+
+void s1r72104_device::update_drq()
+{
+	bool drq = port_count() > 0;
+	if (drq != m_drq || drq)
+	{
+		m_drq = drq;
+		m_drq_cb(drq ? ASSERT_LINE : CLEAR_LINE);
+	}
+}
+
+u8 s1r72104_device::port_byte_r()
+{
+	if (!m_port || m_out)
+		return 0;
+	return fifo_pop();
+}
+
+void s1r72104_device::port_byte_w(u8 data)
+{
+	if (!m_port || !m_out || !m_port_left)
+		return;
+	fifo_push(data);
+	m_port_left--;
+}
 
 
 namespace {
@@ -91,6 +686,7 @@ public:
 		, m_digits(*this, "digit%u", 0U)
 		, m_knobout(*this, "knob%u", 0U)
 		, m_effsel_out(*this, "effsel")
+		, m_spc(*this, "scsi:6:spc")
 	{ }
 
 	void rs7000(machine_config &config) ATTR_COLD;
@@ -325,17 +921,28 @@ private:
 	bool mpl_free(mpl_t &p, u32 addr);
 	attotime now() { return m_maincpu->local_time(); }
 
-	// SCSI controller SPC7214 (Epson S1R72104 register set) with an empty bus: selections time out.
-	// Registers are bytes on the low lane of 16-bit words (reg n at +2n). Interrupt on IRQ1 (INTEVT 0x620).
-	u8 m_scsi[0x20] = {};
-	// selection timeout (nobody on the bus). Shortening it does not help: the automounter then rescans more often
-	static constexpr u32 SCSI_SELTO_US = 250000;
-	emu_timer *m_scsi_timer = nullptr;
-	u16 scsi_r(offs_t offset);
-	void scsi_w(offs_t offset, u16 data);
-	TIMER_CALLBACK_MEMBER(scsi_seltimeout);
-	void scsi_reset();
-	bool scsi_irq() const;
+	// SCSI controller SPC7214 (Epson S1R72104, device above) on a MAME SCSI bus. Registers are bytes on the low lane
+	// of 16-bit words (reg n at +2n). Interrupt on IRQ1 (INTEVT 0x620). The data port is read and written by the
+	// SH7709 DMAC on external request (channel 0, CHCR RS = 0): done here, MAME's DMAC only does auto-request.
+	required_device<s1r72104_device> m_spc;
+	emu_timer *m_scsi_dma_timer = nullptr;
+	bool m_scsi_dma_busy = false, m_scsi_dma_again = false;
+	u16 scsi_r(offs_t offset) { return m_spc->read(offset); }
+	void scsi_w(offs_t offset, u16 data) { m_spc->write(offset, data); }
+	void scsi_drq_w(int state) { if (state) scsi_dma_service(); }
+	// IRQ1 also goes to MAME's INTC (IRL1, INTEVT 0x620) so that the kernel is entered at once: the OS polls the
+	// controller in tight loops and expects its handler to have run (bus free after each command). The entry only
+	// drops the line; the handler starts through virtual_int as usual, i.e. only above the current mask.
+	void scsi_irq_w(int state)
+	{
+		m_maincpu->set_input_line(SH4_IRL1, state);
+	}
+	void scsi_dma_service();
+	bool scsi_dma_run();
+	TIMER_CALLBACK_MEMBER(scsi_dma_retry) { scsi_dma_service(); }
+	bool scsi_irq() const { return m_spc->irq(); }
+	u16 pdma_r(offs_t offset, u16 mem_mask);
+	void pdma_w(offs_t offset, u16 data, u16 mem_mask);
 
 	// SWP30B tone generator (0x14000000, 64 slots x 64 registers of 16 bits): MAME's swp30 device (it needs its
 	// internal quarter-sine table sin-table.bin in the rom path). Its wave memory is m_wave below. Overridden here:
@@ -562,9 +1169,7 @@ private:
 	TIMER_CALLBACK_MEMBER(console_rx_tick);
 	bool virtual_int(u32 &intevt, u32 target_sr);
 
-	// /CS5 and /CS6 slots that are not emulated yet: log every access
-	template <int Slot> u16 cs5_r(offs_t offset, u16 mem_mask);
-	template <int Slot> void cs5_w(offs_t offset, u16 data, u16 mem_mask);
+	// /CS6 slots that are not emulated yet: log every access
 	template <int Slot> u8 cs6_r(offs_t offset);
 	template <int Slot> void cs6_w(offs_t offset, u8 data);
 	u16 cs4_r(offs_t offset, u16 mem_mask);
@@ -575,28 +1180,11 @@ private:
 	u16 lcd_r(offs_t offset);
 	void lcd_w(offs_t offset, u16 data);
 
-	static const char *const cs5_names[8];
 	static const char *const cs6_names[8];
 };
 
-const char *const rs7000_state::cs5_names[8] = {
-	"SWP30B", "ASIC2", "LCDC", "SCSI", "LED-S", "LED-D", "SW-S", "SCSI-PDMA" };
 const char *const rs7000_state::cs6_names[8] = {
 	"SRAM", "AUX", "SM-DATA", "SM-CTRL", "SW-IN", "AIEB", "CS6-6", "CS6-7" };
-
-template <int Slot>
-u16 rs7000_state::cs5_r(offs_t offset, u16 mem_mask)
-{
-	if (!machine().side_effects_disabled())
-		LOGMASKED(LOG_IO, "%08x: read  %-9s %08x & %04x\n", m_maincpu->pc(), cs5_names[Slot], 0x14000000 + Slot * 0x40000 + offset * 2, mem_mask);
-	return 0;
-}
-
-template <int Slot>
-void rs7000_state::cs5_w(offs_t offset, u16 data, u16 mem_mask)
-{
-	LOGMASKED(LOG_IO, "%08x: write %-9s %08x = %04x & %04x\n", m_maincpu->pc(), cs5_names[Slot], 0x14000000 + Slot * 0x40000 + offset * 2, data, mem_mask);
-}
 
 template <int Slot>
 u8 rs7000_state::cs6_r(offs_t offset)
@@ -681,16 +1269,145 @@ void rs7000_state::smc_ctl_w(u8 data)
 	m_smctl = data;
 }
 
+// /CS4: the SCSI data port seen by the DMAC in 8-bit mode (the OS uses 0x90000000 when PCTR bit 5 is set)
 u16 rs7000_state::cs4_r(offs_t offset, u16 mem_mask)
 {
-	if (!machine().side_effects_disabled())
-		LOGMASKED(LOG_IO, "%08x: read  SCSI-DMA  %08x & %04x\n", m_maincpu->pc(), 0x10000000 + offset * 2, mem_mask);
-	return 0;
+	if (machine().side_effects_disabled())
+		return 0;
+	u8 d = m_spc->port_byte_r();
+	m_spc->scsi_ctrl_changed();
+	return d * 0x0101;
 }
 
 void rs7000_state::cs4_w(offs_t offset, u16 data, u16 mem_mask)
 {
-	LOGMASKED(LOG_IO, "%08x: write SCSI-DMA  %08x = %04x & %04x\n", m_maincpu->pc(), 0x10000000 + offset * 2, data, mem_mask);
+	m_spc->port_byte_w(ACCESSING_BITS_8_15 ? data >> 8 : data);
+	m_spc->scsi_ctrl_changed();
+}
+
+// /CS5 slot 7: the SCSI data port in 16-bit mode (CONFIG0 SWAP: the first byte on PD15-8)
+u16 rs7000_state::pdma_r(offs_t offset, u16 mem_mask)
+{
+	if (machine().side_effects_disabled())
+		return 0;
+	u8 a = m_spc->port_byte_r();
+	u8 b = m_spc->port_byte_r();
+	m_spc->scsi_ctrl_changed();
+	return m_spc->swap() ? (a << 8) | b : (b << 8) | a;
+}
+
+void rs7000_state::pdma_w(offs_t offset, u16 data, u16 mem_mask)
+{
+	bool sw = m_spc->swap();
+	m_spc->port_byte_w(sw ? data >> 8 : data);
+	m_spc->port_byte_w(sw ? data : data >> 8);
+	m_spc->scsi_ctrl_changed();
+}
+
+// DMAC transfers on external request (DREQ0 from the SCSI port, CHCR RS = 0000, dual address): MAME's DMAC leaves
+// these channels alone, so the words are moved here while the controller has them and the channel is enabled.
+void rs7000_state::scsi_dma_service()
+{
+	if (m_scsi_dma_busy)
+	{
+		m_scsi_dma_again = true;
+		return;
+	}
+	m_scsi_dma_busy = true;
+	bool moved;
+	do
+	{
+		m_scsi_dma_again = false;
+		moved = scsi_dma_run();
+	} while (m_scsi_dma_again || moved);
+	m_scsi_dma_busy = false;
+	// the channel is not ready yet (or the port waits): look again shortly
+	if (m_spc->port_count() > 0)
+		m_scsi_dma_timer->adjust(attotime::from_usec(20));
+}
+
+bool rs7000_state::scsi_dma_run()
+{
+	auto &sp = m_maincpu->space(AS_PROGRAM);
+	if (!(sp.read_word(0x04000060) & 1))   // DMAOR DME
+		return false;
+	for (int ch = 0; ch < 2; ch++)   // only channels 0 and 1 have DREQ pins
+	{
+		u32 base = 0x04000020 + ch * 0x10;
+		u32 chcr = sp.read_dword(base + 0x0c);
+		if ((chcr & 3) != 1 || ((chcr >> 8) & 15) >= 2)   // DE set, TE clear, external request
+			continue;
+		u32 sar = sp.read_dword(base), dar = sp.read_dword(base + 4), tcr = sp.read_dword(base + 8) & 0xffffff;
+		auto is_port = [](u32 a) { a &= 0x1fffffff; return (a >= 0x141c0000 && a < 0x14200000) || (a >= 0x10000000 && a < 0x10040000); };
+		bool rd = is_port(sar), wr = is_port(dar);
+		if (rd == wr || rd == m_spc->port_out())
+			continue;
+		static const int sizes[4] = { 1, 2, 4, 16 };
+		int size = sizes[(chcr >> 3) & 3];
+		int dm = (chcr >> 14) & 3, sm = (chcr >> 12) & 3;
+		auto step_addr = [size](u32 &a, int mode) { if (mode == 1) a += size; else if (mode == 2) a -= size; };
+		bool moved = false;
+		if (!tcr)
+			tcr = 0x1000000;
+		while (tcr)
+		{
+			int n = m_spc->port_count();
+			if (n < size && !(n > 0 && m_spc->port_last(size)))
+				break;
+			if (rd)
+			{
+				u8 b[16];
+				for (int i = 0; i < size; i++)
+					b[i] = i < n ? m_spc->port_byte_r() : 0;
+				u32 d = dar & 0x1fffffff;
+				switch (size)
+				{
+				case 1: sp.write_byte(d, b[0]); break;
+				case 2: sp.write_word(d, (b[0] << 8) | b[1]); break;
+				default:
+					for (int i = 0; i < size; i += 4)
+						sp.write_dword(d + i, (b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]);
+					break;
+				}
+				step_addr(sar, sm);
+				step_addr(dar, dm);
+			}
+			else
+			{
+				u32 s = sar & 0x1fffffff;
+				switch (size)
+				{
+				case 1: m_spc->port_byte_w(sp.read_byte(s)); break;
+				case 2: { u16 w = sp.read_word(s); m_spc->port_byte_w(w >> 8); m_spc->port_byte_w(w); break; }
+				default:
+					for (int i = 0; i < size; i += 4)
+					{
+						u32 w = sp.read_dword(s + i);
+						for (int j = 24; j >= 0; j -= 8)
+							m_spc->port_byte_w(w >> j);
+					}
+					break;
+				}
+				step_addr(sar, sm);
+				step_addr(dar, dm);
+			}
+			tcr--;
+			moved = true;
+			m_spc->scsi_ctrl_changed();   // the controller takes the next bytes from or to the bus
+		}
+		if (!moved)
+			continue;
+		sp.write_dword(base, sar);
+		sp.write_dword(base + 4, dar);
+		sp.write_dword(base + 8, tcr & 0xffffff);
+		if (!tcr)
+		{
+			sp.write_dword(base + 0x0c, chcr | 2);   // TE
+			KLOG(LOG_SCSI, "scsi: dma ch%d done %s %08x, chcr %08x\n", ch, rd ? "to" : "from", rd ? dar : sar, chcr);
+		}
+		return true;
+	}
+	return false;
 }
 
 void rs7000_state::flash_w(offs_t offset, u16 data, u16 mem_mask)
@@ -1015,7 +1732,7 @@ void rs7000_state::machine_start()
 	space.install_readwrite_handler(0xfffffe80, 0xfffffe8f,
 			emu::rw_delegate(*this, FUNC(rs7000_state::sci_r)), emu::rw_delegate(*this, FUNC(rs7000_state::sci_w)));
 
-	m_scsi_timer = timer_alloc(FUNC(rs7000_state::scsi_seltimeout), this);
+	m_scsi_dma_timer = timer_alloc(FUNC(rs7000_state::scsi_dma_retry), this);
 	m_cons_timer = timer_alloc(FUNC(rs7000_state::console_rx_tick), this);
 	// RS7K_CONSOLE: console commands typed after the first prompt ("\n" or a real newline = Enter), for tests
 	if (const char *c = getenv("RS7K_CONSOLE"))
@@ -1119,7 +1836,7 @@ void rs7000_state::machine_reset()
 	m_cons_prompt = false;
 	m_cons_timer->adjust(attotime::from_hz(3840), 0, attotime::from_hz(3840));   // 38400 baud, 10 bits per character
 	m_cons_line.clear();
-	scsi_reset();
+	m_scsi_dma_timer->adjust(attotime::never);
 	std::fill(std::begin(m_tg), std::end(m_tg), 0);
 	std::fill(std::begin(m_asic2), std::end(m_asic2), 0);
 	m_wv_adr = m_wv_size = m_wv_val = 0;
@@ -1149,7 +1866,10 @@ void rs7000_state::machine_reset()
 
 	m_maincpu->set_state_int(SH4_VBR, KERN_VBR);
 	m_maincpu->set_state_int(SH4_R15, MAIN_STACK);
-	m_maincpu->set_state_int(SH_SR, 0x400000f0);   // privileged, register bank 0, interrupts masked until main enables them
+	// privileged, register bank 0, interrupt mask 0: main "enables interrupts" by programming the IPRs (a source at
+	// priority 0 never interrupts), so it expects the CPU mask to be open. With mask 15 the SCSI bus scan of main
+	// never saw its IRQ1 in time (the bus free after each command) and dropped every device but the first.
+	m_maincpu->set_state_int(SH_SR, 0x40000000);
 	m_maincpu->set_state_int(SH4_PC, OS_ENTRY);
 	KLOG(LOG_KERN, "kernel: block A copied, start at %08x, VBR %08x, SP %08x\n", OS_ENTRY, KERN_VBR, MAIN_STACK);
 }
@@ -1470,9 +2190,15 @@ void rs7000_state::magic_w(offs_t offset, u32 data)
 		kernel_stop("TLB miss");
 		break;
 	case 2: // interrupt from the SH7709 INTC (TMU...)
-		start_handler(rd32(0x04000000));
+	{
+		u32 intevt = rd32(0x04000000);
+		if (intevt == 0x620)   // IRQ1 (SCSI): only a way into the kernel, see scsi_irq_w
+			m_maincpu->set_input_line(SH4_IRL1, CLEAR_LINE);
+		else
+			start_handler(intevt);
 		kernel_exit();
 		break;
+	}
 	}
 }
 
@@ -1962,73 +2688,6 @@ void rs7000_state::kernel_svc()
 	set_ret(ret);
 }
 
-void rs7000_state::scsi_reset()
-{
-	std::fill(std::begin(m_scsi), std::end(m_scsi), 0);
-	m_scsi[0x09] = 0x80;   // SCSIMODE0: SINTEN
-	m_scsi[0x11] = 0x01;   // FIFOCTL: EMPTY
-	m_scsi[0x13] = 0xff;   // NDMASIZE
-	if (m_scsi_timer)
-		m_scsi_timer->adjust(attotime::never);
-}
-
-bool rs7000_state::scsi_irq() const
-{
-	return (m_scsi[0x09] & 0x80) && ((m_scsi[0x00] & 0xc3) || m_scsi[0x01] || m_scsi[0x02]);
-}
-
-TIMER_CALLBACK_MEMBER(rs7000_state::scsi_seltimeout)
-{
-	m_scsi[0x00] &= ~0x20;   // EXEC done
-	m_scsi[0x01] |= 0x20;    // SCSIINT1: SELTO (nobody answered)
-	KLOG(LOG_KERN, "scsi: selection timeout (id %d)\n", m_scsi[0x0f] & 7);
-}
-
-u16 rs7000_state::scsi_r(offs_t offset)
-{
-	int reg = offset & 0x1f;
-	switch (reg)
-	{
-	case 0x00: return (m_scsi[0x00] & 0xe3) | (m_scsi[0x01] ? 0x10 : 0) | (m_scsi[0x02] ? 0x08 : 0);
-	case 0x0b: return 0x00;   // SCSICTL: bus free, no signal asserted
-	case 0x1f: return 0x00;   // REVISION
-	default:   return m_scsi[reg];
-	}
-}
-
-void rs7000_state::scsi_w(offs_t offset, u16 data)
-{
-	int reg = offset & 0x1f;
-	u8 d = data & 0xff;
-	switch (reg)
-	{
-	case 0x00: m_scsi[0x00] &= ~(d & 0xc3); break;   // write 1 to clear GOOD, SABT, DTCMP, ASCMP
-	case 0x01:
-	case 0x02: m_scsi[reg] &= ~d; break;
-	case 0x07: scsi_reset(); break;
-	case 0x11: m_scsi[0x11] = (d & 0x04) ? 0x01 : (m_scsi[0x11] & 0x03); break;   // FCLR empties the FIFO
-	case 0x14:
-		m_scsi[0x14] = d;
-		KLOG(LOG_KERN, "scsi: command %02x (target %d)\n", d, m_scsi[0x0f] & 7);
-		switch (d)
-		{
-		case 0x01: m_scsi[0x00] |= 0x40; break;                              // Abort_SCSI: SABT
-		case 0x09: case 0x0a: case 0x0b: case 0x0d:                         // selections / reselection
-			m_scsi[0x00] |= 0x20;
-			m_scsi_timer->adjust(attotime::from_usec(SCSI_SELTO_US));
-			break;
-		case 0x0c: case 0x0e: case 0x0f: break;                             // target mode waits: never selected
-		case 0x04: case 0x05: case 0x07: case 0x08: case 0x11:
-			m_scsi[0x00] |= 0x80; break;                                     // bus control: GOOD
-		default:   m_scsi[0x01] |= 0x08; break;                              // transfers with nobody on the bus: BFREE
-		}
-		break;
-	default:
-		m_scsi[reg] = d;
-		break;
-	}
-}
-
 u16 rs7000_state::tg_r(offs_t offset)
 {
 	offset &= 0xfff;
@@ -2390,7 +3049,7 @@ void rs7000_state::map(address_map &map)
 	map(0x14100000, 0x1413ffff).nopw();
 	map(0x14140000, 0x1417ffff).nopw();
 	map(0x14180000, 0x14180001).mirror(0x3fffe).w(FUNC(rs7000_state::sw_row_w));                  // key matrix row (one-hot)
-	map(0x141c0000, 0x141fffff).rw(FUNC(rs7000_state::cs5_r<7>), FUNC(rs7000_state::cs5_w<7>));   // SCSI PDMA
+	map(0x141c0000, 0x141fffff).rw(FUNC(rs7000_state::pdma_r), FUNC(rs7000_state::pdma_w));   // SCSI PDMA
 
 	// /CS6: eight 256 KB slots, 8-bit
 	map(0x18000000, 0x1801ffff).ram().share("nvram");                                               // battery SRAM
@@ -2456,6 +3115,21 @@ void rs7000_state::rs7000(machine_config &config)
 
 	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0);
 	SAMSUNG_K9F5608U0B(config, m_smc);   // SmartMedia card, 32 MB; blank (all 0xFF) until formatted
+
+	// SCSI bus (rear connector). The RS7000 is ID 6 from the factory (SCSI SELF ID, Owner's Manual p.131 and 280),
+	// its MOUNT ID is 5: a hard disk there (-hard image.hd, a raw or CHD image) and a CD-ROM on ID 4 (-cdrom image.iso).
+	// Any MAME SCSI device can go on the free IDs (-scsi:N device).
+	NSCSI_BUS(config, "scsi");
+	for (int id = 0; id < 8; id++)
+		if (id != 6)
+			NSCSI_CONNECTOR(config, util::string_format("scsi:%d", id).c_str(), default_scsi_devices,
+				id == 5 ? "harddisk" : id == 4 ? "cdrom" : nullptr);
+	NSCSI_CONNECTOR(config, "scsi:6").option_set("spc", S1R72104).machine_config(
+		[this](device_t *device) {
+			auto &spc = downcast<s1r72104_device &>(*device);
+			spc.drq_cb().set(*this, FUNC(rs7000_state::scsi_drq_w));
+			spc.irq_cb().set(*this, FUNC(rs7000_state::scsi_irq_w));
+		});
 
 	BITBANGER(config, m_console, 0);   // SCI0 debug console (CN23), e.g. -bitb socket.127.0.0.1:7000
 	MIDI_PORT(config, m_mdin);

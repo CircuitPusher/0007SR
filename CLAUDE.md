@@ -62,7 +62,7 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   Vista "Usata" (macchina vissuta: usura, vetro dell'LCD rotto, adesivi punk/acid tekno originali): grafica da
   `scripts/make_usata.py` (PNG in `mame_driver/artwork/rs7000/usata_*.png`, poi `make_layout.py`), avvio `rs7k.sh usata`.
   Da qualsiasi cartella: `scripts/rs7k.sh [FILE...]` avvia (vista Panel) dopo aver messo i file sulla SmartMedia;
-  `rs7k.sh carica|nuova|ls|estrai|midi|console|aiuto` (`console`: il terminale diventa la console seriale SCI0,
+  `rs7k.sh carica|nuova|ls|estrai|midi|console|disco|cd|aiuto` (`console`: il terminale diventa la console seriale SCI0,
   via `-bitb socket` e `nc -l`; per le prove `RS7K_CONSOLE="cmd\ncmd"`) (usa smartmedia.py, solo a MAME chiuso, copia in smartmedia.bak).
   Il driver `ympsr2000.cpp` (SH7709 + SED1335 + SWP30) e' il modello per il nostro driver RS7000.
   Scheda opzionale **AIEB2** emulata (opzione di configurazione, default installata): AS1-AS6 e DIGITAL OUT su un
@@ -74,6 +74,11 @@ altrove. Se manuale e firmware divergono, il comportamento del motore segue il f
   convertiti da `scripts/dump2mame.py DUMPDIR`; il driver li usa se ci sono.
   `scripts/smartmedia.py crea|ls|estrai|controlla SCHEDA` gestisce la SmartMedia da 32 MB dell'emulatore
   (`MAME/nvram/rs7000/smartmedia`, MAME chiuso); `scripts/rs7k_seq.lua` = prove automatiche (`-autoboot_script`).
+  **SCSI** (EMULAZIONE.md passo 18): controller S1R72104 su bus `nscsi`, disco rigido sull'ID 5 (`-hard img`, grezza
+  o CHD), CD-ROM sull'ID 4 (`-cdrom file.iso`); il disco si monta da LOAD x3 (MOUNT ID 5, F1).
+  `scripts/scsidisk.py crea|ls|estrai IMG` = immagini FAT16 come le formatta la RS7000 (cluster da 16 KB: con
+  cluster piccoli il firmware non monta); `rs7k.sh disco FILE...|disco-ls|disco-estrai DIR` (`MAME/scsi/disco.hd`,
+  usato a ogni avvio) e `rs7k.sh cd ISO|CARTELLA`. Log dei comandi: `LOG_SCSI` in `KLOG_MASK`.
   MIDI su porte vere: `-midiout1 "IAC Driver Bus 1" -midiin "IAC Driver Bus 2"` (IAC attivo con due bus);
   `swift scripts/midiprobe.swift list|listen PORTA SECONDI|send PORTA [NOTE]` per ascoltare e inviare.
 

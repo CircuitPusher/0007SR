@@ -30,7 +30,7 @@ tecnici in SPEC 5d.
    blocco A), quindi ROM e ordine dei byte sono giusti. Attenzione: senza kernel il log cresce di GB al minuto.
 3. **Fatto** (2026-11-26): avvio senza kernel. Al reset il driver copia il blocco A (flash 0x020000) in RAM a
    0x8C010000, scrive il codice di avvio 0 a 0x8C01003E, imposta VBR 0x8C000000, SP 0x8C00F000, SR 0x400000F0
-   (privilegiato, interrupt mascherati) e parte da `8c010040`. Stub SH a VBR+0x100/0x400/0x600 che scrivono su una
+   (privilegiato, interrupt mascherati; dal passo 18 maschera 0) e parte da `8c010040`. Stub SH a VBR+0x100/0x400/0x600 che scrivono su una
    porta "magica" in area 7 (0x1C000000): il driver legge EXPEVT/TRA, registra ogni `trapa #31` (codice e r4-r7
    del banco 0) e risponde E_OK; `ext_tsk`, altre eccezioni e interrupt fermano la CPU. A/D minimo (conversione
    immediata, valori a meta' scala) al posto dello stub di MAME.
@@ -381,6 +381,55 @@ tecnici in SPEC 5d.
    - Mancano [?]: DIGITAL/OPTICAL IN della AIEB2 (sorgente di campionamento con la scheda) e RESAMPLING non provati
      (il percorso nel mixer dovrebbe essere lo stesso: MELO port 0); i tipi KIT+NOTE e SLICE+SEQ e il Sample Edit
      non provati; tempi del trigger e scala esatta dei livelli non confrontati con una macchina.
+
+18. **SCSI: disco rigido e CD-ROM** (2026-11-28): LOAD, SAVE e FORMAT su un disco SCSI, LOAD da CD-ROM. Fonti:
+   manuale tecnico Epson S1R72104 MF1529-01 (`Datasheet/DSA00630339.pdf`) e il driver del firmware
+   (8c1011ec-8c1025b0, transazione 8c117820, gestore IRQ1 8c101454, automounter AMTR 8c10aa9e).
+   - **Controller** `s1r72104_device` nel driver (prima: stub con bus vuoto), initiator su un bus `nscsi` di MAME:
+     RS7000 sull'ID 6 (SELF ID di fabbrica), **disco rigido sull'ID 5** (MOUNT ID di fabbrica, `-hard immagine`,
+     grezza o CHD, letta e scritta), **CD-ROM sull'ID 4** (`-cdrom file.iso|.cue|.chd`); gli altri ID liberi
+     (`-scsi:N dispositivo`, menu Slot Devices). Comandi del chip: selezioni 09/0A/0B (arbitraggio, timeout da
+     SELTIME x 2^15 x 50 ns), 12-1A (comando, dati DMA e non-DMA, stato, messaggi), Abort, Assert_RST/ATN,
+     Negate_ACK; il modo target (SCSI Comm. con il PC) no: Wait_Selection resta in attesa fino ad Abort.
+   - Il firmware comanda il chip "a mano": legge le fasi da SCSICTL (MSG/IO/CD) e mette i byte di comando e
+     messaggio nella FIFO. Tre comportamenti necessari, non scritti nel manuale del chip:
+     1. dopo l'**ultimo byte di un comando ACK resta asserito** (il firmware lo aspetta a 8c101f0e dopo la fase
+        comando e chiama sempre Negate_ACK, 0x11, dopo ogni fase); un comando di trasferimento lo rilascia;
+     2. l'interrupt **BUS FREE** (SCSIINT1 bit 3) anche fuori da un comando, quando il target libera il bus dopo
+        COMMAND COMPLETE: l'ISR mette 8c546bd8 = 1 e 8c117820 chiude la transazione; senza, ogni transazione
+        finiva con -586 e i dispositivi venivano scartati (tabella vuota con il comando `vs` della console);
+     3. l'interrupt deve arrivare **subito**: il firmware guarda il flag appena vede il bus libero. IRQ1 va quindi
+        anche alla linea IRL1 dell'INTC di MAME, solo per entrare nel kernel (l'ingresso abbassa la linea e il
+        gestore parte come sorgente virtuale, sopra la maschera corrente).
+   - **Correzione al kernel (passo 3)**: main partiva con la maschera interrupt a 15 ("finche' main li abilita"),
+     ma "enable interrupts" del firmware programma solo gli IPR (una sorgente a priorita' 0 non interrompe): main
+     si aspetta la maschera a 0. Con 15 la scansione del bus fatta da main non vedeva mai IRQ1 in tempo. Ora SR =
+     0x40000000 all'avvio; avvio, console, SmartMedia e velocita' invariati.
+   - **Dati**: comandi, messaggi e letture brevi in PIO (FIFO, NDMASIZE <= 255: INQUIRY, READ CAPACITY, settore
+     0); i trasferimenti lunghi col **DMAC a richiesta esterna** (canale 0, CHCR RS = 0000, 0x4048 lettura /
+     0x21049 scrittura, parole da 16 bit) sulla porta PDMA `0xB41C0000` (CONFIG0 0xAC: porta slave, SWAP = primo
+     byte su PD15-8; in 8 bit, PCTR bit 5, la porta e' `0x90000000`). Il DMAC di MAME non fa la richiesta esterna:
+     il driver sposta le parole quando il chip le ha (callback drq) e mette TE. Con la memoria d'onda come
+     sorgente o destinazione (0xB404xxxx) i campioni vanno direttamente fra disco e SWP30.
+   - **Formato del disco**: quello della FORMAT LOGICAL della macchina (provata su immagini da 30, 100 e 500 MB):
+     MBR, partizione FAT16 tipo 06 dal settore 63 non attiva, OEM "EMI-DOS", 512 voci di root, cluster da 32
+     settori (64 oltre 16384 cluster). Un disco FAT16 fatto con cluster da 4 settori non si monta (resta
+     "********"). Prima della formattazione il firmware manda MODE SELECT (15), MODE SENSE (1A) e un comando 06
+     (vendor, il disco di MAME risponde CHECK CONDITION e la formattazione va avanti).
+     `scripts/scsidisk.py crea|ls|estrai` fa e legge queste immagini.
+   - **Uso**: il disco va montato dalla pagina SCSI Setup (LOAD x3: MOUNT ID con la Knob 1, F1); l'automounter
+     altrimenti sceglie il primo ID che risponde (con il CD vuoto sull'ID 4 sceglie quello: la pagina LOAD mostra
+     "4:CDU-76"). `scripts/rs7k.sh disco FILE...` mette i file su `MAME/scsi/disco.hd` (usato a ogni avvio),
+     `rs7k.sh cd ISO|CARTELLA` avvia con un CD.
+   - **Verificato**: LOAD ALL di 01BIGBT4.R2A + .R3A dal disco ("BIG BEAT 4 audio", 112 BPM, sezione A di 8
+     misure, 340 READ(10) via DMA); SAVE PATT sul disco scrive BIG_BEAT.R2P (31264 byte, come sulla SmartMedia)
+     e BIG_BEAT.R3P **identico byte per byte** al .R3A caricato (687 WRITE(10)); FORMAT LOGICAL su un'immagine
+     vuota; LOAD ALL di 03MINML2 da un ISO sul CD-ROM ("MINIMAL 2 audio", 139 BPM come `r2a.py`). Velocita':
+     60 s emulati in ~16 s con disco e CD, come prima.
+   - Log: `LOG_SCSI` in `KLOG_MASK` (comandi del chip, byte di comando, stato e messaggio, fine dei DMA).
+   - Mancano [?]: modo target e SCSI Comm. (TWE Wave Editor), riselezione, trasferimento sincrono (SYNCMODE
+     ignorato: tutto asincrono), partizioni oltre la prima e dischi > 2 GB, cartelle create dalla macchina non
+     provate; il significato del comando 06 della formattazione.
 
 ## Riferimenti per i passi 3-5 (repo yamaha-rs7000, `reference/02-os-architecture.md`)
 - Codici `trapa #31` (uITRON 3.0) gia' nominati: cre_tsk -17, sta_tsk -23, ext_tsk -22, slp_tsk -38, wup_tsk -39,
