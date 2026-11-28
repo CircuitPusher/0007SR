@@ -1785,6 +1785,16 @@ void rs7000_state::machine_reset()
 		space.write_word(0x0c0ea30c, 0x614e);   // exts.b r4,r1
 		space.write_word(0x0c0ea310, 0x8f1f);   // bf/s: empty track unless user phrase
 	}
+	// The same for the phrase change of a track (8c0ea5e4, also used by step record and the Patch page) and its
+	// twin 8c0ea704: a preset phrase (bit 15 clear) took the pointer from the ROM table (*0x8c5265d0, erased:
+	// 0xFFFFFFFF), the read cursor started at 0x1B and the event reader walked the boot area up to the version
+	// string at flash 0x20000, copying it past an event buffer on the PMON stack: after ~15 notes in step record
+	// PMON returned to 0x20202020 and froze display, keys and sound. The preset branch now goes to the empty one.
+	if (!m_style_rom && (m_config->read() & 0x08) && space.read_word(0x0c0ea668) == 0x892c && space.read_word(0x0c0ea77c) == 0x892d)
+	{
+		space.write_word(0x0c0ea668, 0x8921);   // bt 8c0ea6ae (empty) instead of 8c0ea6c4 (preset)
+		space.write_word(0x0c0ea77c, 0x8921);   // bt 8c0ea7c2 (empty) instead of 8c0ea7da (preset)
+	}
 
 	// exception stubs: general exceptions (VBR+0x100, trapa included), TLB miss (+0x400), interrupts (+0x600).
 	// Each one: mov.l @(lit,pc),r0 ; mov.l r0,@r0 ; rte ; nop ; .long magic+n  (r0 is bank 1 here)

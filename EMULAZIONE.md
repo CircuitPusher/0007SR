@@ -215,7 +215,15 @@ tecnici in SPEC 5d.
      != 0xF8" (3 parole: `mov #-8,r0`, `exts.b r4,r1`, `bf/s`), quindi ogni traccia senza frase utente e' vuota.
      Verificato su IAC: nessun errore, START/STOP presi, la frase U001 di 01BIGBT4 (traccia 16) esce a tempo con
      note e velocity del file (tick 963/2880/7690/13436 a 112 BPM = 1,075/3,214/8,58/15,00 s, misurati
-     1,088/3,216/8,586/14,997). Il cambio di frase durante il play (8c0ea5e4) e i modi Song/Chain non sono toccati.
+     1,088/3,216/8,586/14,997). I modi Song/Chain non sono toccati.
+     **Cambio di frase (2026-11-28)**: anche 8c0ea5e4 (cambio di frase della traccia, usato da Step Record e dalla
+     pagina Patch) e la sua gemella 8c0ea704 leggevano le frasi preset dalla tabella in ROM (`*0x8c5265d0`, cancellata:
+     0xFFFFFFFF), quindi il cursore di lettura 23 (`8c50ca28`) partiva da 0x1B e il lettore di eventi (8c08c3d8)
+     scorreva l'area di boot (0xFF) fino alla stringa di versione a flash 0x20000, copiandola oltre il buffer
+     dell'evento sullo stack di PMON. Effetto: in STEP, dopo ~15 note PMON tornava a 0x20202020 e tutto si fermava
+     (display, tasti, suono). Con la stessa opzione i due salti "frase preset" (`bt` a 8c0ea668 e 8c0ea77c) vanno al
+     ramo "traccia vuota". Verificato: 150 note in STEP, STOP, PLAY, STOP senza blocchi. Altri 16 punti leggono la
+     stessa tabella (nomi e info delle frasi preset) e non sono toccati.
    - **Limiti**: (risolto ai passi 12 e 17: la memoria d'onda e' conservata e riletta, i campioni salvati sono
      quelli veri.)
    - Prove automatiche: `scripts/rs7k_seq.lua` (tasti, encoder, schermate, campionamento del PC) con
