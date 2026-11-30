@@ -16,7 +16,11 @@ You need your own copy of Yamaha's OS updater `0532OS_.PGM`. Nothing from Yamaha
 - Boots the original OS with a replacement uITRON 3.0 kernel written in the driver (the real boot kernel is in
   no OS update); the serial console prints the same boot log as a real unit.
 - LCD (SED1335), panel with keys, LEDs, encoders and knobs (clickable layout), MIDI in/out on real ports,
-  SmartMedia (load and save), SWP30B sound through MAME's `swp30`.
+  SmartMedia (load and save), SCSI hard disk and CD-ROM (S1R72104 controller, images made with
+  `scripts/scsidisk.py`), sampling (A/D input, SSI recorder, sample save), optional AIEB2 board (outputs AS1-AS6
+  and digital), SWP30B sound through MAME's `swp30` (with fixes to its effect DSP), serial console with input
+  (the firmware's debug commands).
+- Two panel views: "Panel" and "Usata" (a worn, stickered machine, made by `scripts/make_usata.py`).
 - **Missing: the mask ROMs.** Without the style ROM the preset phrases can be played as empty tracks; without the
   wave ROMs the preset drum kits use a virtual wave ROM built from sample libraries (`scripts/vrom*.py`, samples
   not included) and the melodic preset voices are silent. Dumps from a real unit, made with
