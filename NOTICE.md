@@ -1,7 +1,16 @@
 # Notice
 
-This is an independent study and interoperability project. It is not affiliated with, endorsed by or connected
-to Yamaha Corporation. Yamaha, RS7000, RM1x and XG are trademarks of Yamaha Corporation.
+This is an independent, non-commercial project for **education, preservation and interoperability**, in the
+same spirit as MAME. The RS7000 was discontinued many years ago; the aim is to document how it works and to keep
+the machine, its file formats and the music made with it usable when the hardware fails. It is not affiliated
+with, endorsed by or connected to Yamaha Corporation. Yamaha, RS7000, RM1x and XG are trademarks of Yamaha
+Corporation.
+
+The analysis studies the behaviour of the firmware to achieve interoperability with independently written
+programs (an emulator and a compatible sequencer), within what EU law allows the lawful user of a program
+(Directive 2009/24/EC, articles 5(3) and 6). All code here is written independently: the emulator models the
+hardware and supplies its own kernel, the sequencer is a rewrite. No Yamaha code or data is published, and
+nothing here is meant to replace buying Yamaha's products or to bypass any protection.
 
 ## Licences
 

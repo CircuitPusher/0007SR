@@ -1,6 +1,10 @@
-# RS7000 reverse engineering and emulation
+# RS7000 preservation and emulation
 
-Study of the Yamaha RS7000 groove sequencer/sampler (2000), firmware OS v1.22, with two goals:
+An educational and preservation project, in the spirit of MAME: documenting how the Yamaha RS7000 groove
+sequencer/sampler (2000, firmware OS v1.22) works, so that the machine, its files and the music made with it stay
+usable after the hardware is gone. It is non-commercial and not affiliated with Yamaha.
+
+Two goals:
 
 1. **A compatible sequencer engine**, rewritten from the firmware's behaviour and the Owner's Manual, for small
    hardware (Teensy, Raspberry Pi, Daisy). A Python prototype with a web GUI exists (`proto/`).
